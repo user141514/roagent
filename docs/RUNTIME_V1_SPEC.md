@@ -1,0 +1,252 @@
+# Runtime V1 Specification
+
+Status: authoritative Step 5 contract
+Product root: `E:\\roagent`
+
+## Objective
+
+Build a local-first Agent Runtime whose control semantics are closer to robotics middleware than to chat orchestration. A developer should be able to run and supervise software agents without learning internal process machinery, while lifecycle, ownership, side effects, evidence, and recovery remain explicit.
+
+Beginner-facing objects: Goal, Agent, Task, Channel, Artifact.
+
+## System outcome
+
+A developer can start a local agent task, observe authoritative progress, cancel or recover it, and restart the runtime without losing or contradicting control state.
+
+## Composition gate
+
+Potential actors are Runtime Core, Agent Adapter, Supervisor, persistence, FastAPI, frontend, watchdog, and external subprocesses.
+
+Illegal combined state to exclude: an agent reports `done`, the frontend marks a Task complete, the subprocess is still mutating the worktree, the watchdog retries, and a coordinator assigns the same work elsewhere.
+
+Decision: lifecycle, command acceptance, resource ownership, and durable Task state are accepted only through Runtime Core commands and events.
+
+## Architecture boundary
+
+```text
+UI / CLI / FastAPI
+       |
+       v
+   Command API
+       |
+       v
++------------------+
+|   Runtime Core   |
+| domain + rules   |
++------------------+
+       |
+       +---- SQLite transaction + event ledger
+       |
+       v
+ Supervisor / Executor
+       |
+       +---- AgentAdapter
+       +---- ToolAdapter
+       +---- ResourceAdapter
+       |
+       v
+ External process/world
+       |
+       v
+ Observations / receipts
+       |
+       +---- Runtime Core
+```
+
+`runtime_core` must have no dependency on FastAPI, React, terminal UI, or a specific model provider.
+
+## Kernel primitives
+
+V1 first-class primitives:
+
+1. ManagedAgent
+2. ActionTask
+3. Topic / ChannelPolicy
+4. Command + CommandReceipt
+5. Lease / Liveliness
+6. Resource + ResourceClaim
+7. Observation / Fact
+8. Event
+9. Supervisor
+
+The first vertical slice implements 1, 2, 4, 6, 7, 8, plus a minimal Supervisor and FakeAgentAdapter. Topic and Lease come after the first restart-safe slice.
+
+## Stable identities
+
+Every durable object has a stable logical id. External executions additionally use a process incarnation id. PID alone is never durable identity.
+
+Minimum ids: `agent_id`, `task_id`, `resource_id`, `claim_id`, `command_id`, `event_id`, `incarnation_id`.
+
+## ManagedAgent lifecycle
+
+Steady states:
+
+```text
+created -> configured -> active
+               ^          |
+               |----------|
+created -> finalized
+configured -> finalized
+```
+
+Allowed transitions:
+- created -> configured
+- configured -> active
+- active -> configured
+- configured -> finalized
+- created -> finalized
+
+Everything else is rejected. Error/loss information is recorded separately from steady lifecycle in V1.
+
+## ActionTask lifecycle
+
+```text
+pending -> running -> succeeded
+                   -> failed
+running -> cancelling -> cancelled
+```
+
+Terminal states: succeeded, failed, cancelled.
+
+A subprocess exit alone is not a Task terminal transition. A terminal transition requires a Runtime Core command/result path.
+
+## Command semantics
+
+Every side-effecting request has:
+
+```text
+command_id
+kind
+target_id
+payload_hash
+issued_at
+```
+
+Rules:
+1. A new `command_id` may be accepted once.
+2. Repeating the same id with identical kind/target/payload returns the recorded receipt/result.
+3. Reusing the same id with different payload is rejected.
+4. A timeout after external effect dispatch is UNKNOWN until reconciled.
+5. The runtime must not blind-retry an UNKNOWN effect.
+
+## Event ledger
+
+Events are append-only evidence of accepted state transitions.
+
+Minimum fields: event_id, event_type, aggregate_type, aggregate_id, command_id, causation_id, correlation_id, occurred_at, payload_json.
+
+Current operational state tables are materialized state. V1 is not full event sourcing; the ledger exists to explain and reconstruct accepted transitions.
+
+## Resource claims
+
+Resource: stable resource_id, kind, locator.
+
+ResourceClaim: claim_id, resource_id, owner_task_id, exclusive mode, generation, acquired_at, released_at.
+
+Invariant: at most one unreleased exclusive claim exists for a resource. Acceptance is transactional at the Runtime Core/persistence boundary.
+
+Initial resource kind: `worktree`.
+
+## Observation model
+
+Facts are classified as:
+- `observed`: runtime/tool/file/process/API evidence,
+- `reported`: an agent says something,
+- `inferred`: Runtime Core derives a conclusion.
+
+Minimum fields: observation_id, source, kind, subject_id, value_json, observed_at.
+
+A reported observation cannot directly commit a terminal Task state.
+
+## Persistence
+
+V1 uses SQLite WAL.
+
+Initial durable tables:
+- agents
+- tasks
+- resources
+- resource_claims
+- commands
+- command_receipts
+- events
+- observations
+- task_feedback
+
+Transactions must keep state mutation and its corresponding event/receipt consistent.
+
+## Supervisor and adapter contract
+
+Minimal adapter interface:
+
+```python
+class AgentAdapter(Protocol):
+    async def configure(self, ...): ...
+    async def start_task(self, ...): ...
+    async def cancel_task(self, ...): ...
+    async def stop(self, ...): ...
+    async def observe(self, ...): ...
+```
+
+V1 starts with `FakeAgentAdapter` only. Real Codex/Claude/OpenCode adapters are out of scope until the kernel checkpoint passes.
+
+## First vertical slice
+
+```text
+create Agent
+-> configure
+-> activate
+-> create Task
+-> create worktree Resource
+-> claim Resource
+-> run FakeAgentAdapter
+-> record feedback
+-> succeed Task
+-> release Resource
+-> close Runtime
+-> reopen same DB
+-> reconstruct Agent/Task/Claim/Event state
+```
+
+Acceptance criteria:
+- agent transition rules are enforced,
+- Task reaches succeeded only through Runtime Core,
+- feedback is durable,
+- exclusive claim is released on success,
+- reopening SQLite returns identical terminal state,
+- event ledger explains each accepted transition,
+- same command id replay does not duplicate events/effects,
+- conflicting exclusive claim is rejected,
+- invalid lifecycle transition is rejected.
+
+## Required tests before Checkpoint A
+
+- lifecycle unit/property tests
+- duplicate command-id replay test
+- command-id payload-conflict test
+- resource-claim conflict test
+- action feedback/result persistence test
+- restart recovery integration test
+- event/state consistency assertions
+
+Use pytest; use Hypothesis where state-machine coverage adds value.
+
+## V1 non-goals
+
+Do not add before evidence demands them:
+- FastAPI routes
+- polished frontend
+- real model-provider adapters
+- Redis/NATS/Kafka/Zenoh
+- remote mesh
+- multi-tenant server
+- Behavior Tree workflow DSL
+- Open-RMF-style bidding
+- distributed consensus
+- Rust sidecar
+- IDE replacement
+- automatic planning/scheduling
+
+## Completion evidence
+
+Checkpoint A is accepted only from executable tests plus an independent Orca audit of code/architecture and divergence from `FOUNDATION_V0.md` and this spec.

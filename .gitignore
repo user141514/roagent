@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
+*.py[cod]
+*.sqlite
+*.sqlite3
+*.db
+dist/
+build/
+.env
+.env.*
+!.env.example
+
+# Large upstream study repositories are local references, not product source.
+references/frontend/*/

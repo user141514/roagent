@@ -1,0 +1,114 @@
+# Implementation Plan — Runtime V1
+
+## Why chain
+
+Current action
+→ prove one restart-safe Action execution
+→ establishes lifecycle + ownership + persistence kernel
+→ allows real agents and APIs to sit on one authoritative runtime
+→ enables the product promise: simple outside, rigorous inside.
+
+## Phase 0 — Repository bootstrap
+
+- [ ] Initialize root Git repository at `E:\\roagent`.
+- [ ] Keep frontend references ignored/read-only.
+- [ ] Add project engineering contract and authoritative runtime spec.
+- [ ] Establish Python/uv/pytest project skeleton.
+
+Checkpoint evidence:
+- clean Git status after commit
+- tests can run in isolated environment
+
+## Phase 1 — Kernel Slice A: lifecycle + command ledger
+
+### Task 1.1 — Persistence bootstrap
+Implement SQLite connection, WAL, schema initialization and transactional repository boundary.
+
+Acceptance:
+- DB initializes from empty path
+- reopening preserves rows
+- schema initialization is idempotent
+
+### Task 1.2 — Command ledger and replay
+Implement stable `command_id`, payload fingerprint, receipts and replay/conflict semantics.
+
+Acceptance:
+- same command id + same payload returns same receipt
+- no duplicate transition event
+- same command id + different payload is rejected
+
+### Task 1.3 — ManagedAgent lifecycle
+Implement legal transitions only through Runtime Core.
+
+Acceptance:
+- legal transitions commit state + event
+- illegal transitions have no effect
+
+Checkpoint micro-test:
+- create -> configure -> activate persists across restart
+
+## Phase 2 — Kernel Slice B: Task + Resource Claim + Fake Adapter
+
+### Task 2.1 — ActionTask lifecycle
+Implement pending/running/cancelling/terminal transitions.
+
+### Task 2.2 — Worktree ResourceClaim
+Implement one exclusive unreleased claim per resource.
+
+### Task 2.3 — FakeAgentAdapter + Supervisor
+Execute one deterministic task with durable feedback and result.
+
+### Task 2.4 — Release and restart recovery
+Release the worktree claim on terminal success and reopen the DB.
+
+Acceptance:
+- complete the first vertical slice in `docs/RUNTIME_V1_SPEC.md`
+
+## Checkpoint A — Mandatory Orca audit
+
+Launch an independent read-only Orca reviewer.
+
+Audit 1 — architecture/code:
+- state ownership
+- lifecycle legality
+- idempotency
+- persistence transaction boundaries
+- resource conflicts
+- process/incarnation semantics
+- adapter bypass paths
+
+Audit 2 — plan drift:
+- compare diff to `FOUNDATION_V0.md`
+- compare diff to `docs/RUNTIME_V1_SPEC.md`
+- flag V2/future concepts that leaked in
+- identify code that should be deleted/deferred
+
+Do not begin Phase 3 until blocking findings are resolved or the spec is deliberately changed.
+
+## Phase 3 — Failure and liveness semantics
+
+### Task 3.1 — Task cancellation
+Cancellation becomes an explicit command/transition.
+
+### Task 3.2 — Liveliness lease
+Introduce lease holder, expiry and renewal.
+
+### Task 3.3 — Simulated process loss
+Fake adapter can disappear; Supervisor records explicit lost observation and executes conservative failsafe.
+
+### Task 3.4 — Unknown external effect
+Prove timeout/uncertain result does not trigger blind duplicate effect.
+
+## Checkpoint B — Mandatory Orca audit
+
+Repeat architecture + plan-drift audit, with special focus on recovery/failsafe.
+
+## Phase 4 — Minimal operator surfaces
+
+Only after Checkpoint B:
+- basic CLI
+- FastAPI adapter
+- OpenAPI-generated TypeScript client
+- minimal browser inspector
+
+No polished Mission Control UI until runtime semantics are stable.
