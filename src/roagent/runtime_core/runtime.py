@@ -14,10 +14,26 @@ from uuid import uuid4
 from .errors import (
     AgentNotFoundError,
     CommandConflictError,
+    EvidenceError,
     InvalidTransitionError,
+    ObservationNotFoundError,
+    ResourceConflictError,
+    ResourceNotFoundError,
     RuntimeInvariantError,
+    TaskNotFoundError,
 )
-from .models import AgentState, CommandReceipt, Event, ManagedAgent
+from .models import (
+    ActionTask,
+    AgentState,
+    CommandReceipt,
+    Event,
+    ManagedAgent,
+    Observation,
+    ObservationClass,
+    ResourceClaim,
+    TaskFeedback,
+    TaskState,
+)
 from .store import SQLiteStore
 
 CommandEffect = Callable[[sqlite3.Connection], dict[str, Any]]
@@ -50,6 +66,10 @@ class RuntimeCore:
     def close(self) -> None:
         self.store.close()
 
+    # ------------------------------------------------------------------
+    # ManagedAgent lifecycle
+    # ------------------------------------------------------------------
+
     def create_agent(self, *, command_id: str, name: str) -> CommandReceipt:
         payload = {"name": name}
 
@@ -65,6 +85,7 @@ class RuntimeCore:
                 connection,
                 command_id=command_id,
                 event_type="agent.created",
+                aggregate_type="agent",
                 aggregate_id=agent_id,
                 payload={"name": name, "state": AgentState.CREATED.value},
             )
@@ -139,6 +160,556 @@ class RuntimeCore:
             updated_at=row["updated_at"],
         )
 
+    # ------------------------------------------------------------------
+    # ActionTask lifecycle
+    # ------------------------------------------------------------------
+
+    def create_task(
+        self,
+        *,
+        command_id: str,
+        agent_id: str,
+        title: str,
+    ) -> CommandReceipt:
+        payload = {"agent_id": agent_id, "title": title}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            agent_row = connection.execute(
+                "SELECT state FROM agents WHERE agent_id = ?", (agent_id,)
+            ).fetchone()
+            if agent_row is None:
+                raise AgentNotFoundError(agent_id)
+            if AgentState(agent_row["state"]) is not AgentState.ACTIVE:
+                raise InvalidTransitionError(
+                    f"cannot create task for {agent_id}: agent is not active"
+                )
+            task_id = f"task_{uuid4().hex}"
+            now = _utc_now()
+            connection.execute(
+                "INSERT INTO tasks(task_id, agent_id, title, state, result_json, "
+                "evidence_observation_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)",
+                (task_id, agent_id, title, TaskState.PENDING.value, now, now),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.created",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "agent_id": agent_id,
+                    "title": title,
+                    "state": TaskState.PENDING.value,
+                },
+            )
+            return {"task_id": task_id, "state": TaskState.PENDING.value}
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.create",
+            target_id="task:new",
+            payload=payload,
+            effect=effect,
+        )
+
+    def start_task(self, *, command_id: str, task_id: str) -> CommandReceipt:
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            row = connection.execute(
+                "SELECT task.state AS task_state, agents.state AS agent_state "
+                "FROM tasks AS task JOIN agents ON agents.agent_id = task.agent_id "
+                "WHERE task.task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                raise TaskNotFoundError(task_id)
+            state = TaskState(row["task_state"])
+            if state is not TaskState.PENDING:
+                raise InvalidTransitionError(
+                    f"cannot start {task_id}: task state is {state.value}"
+                )
+            if AgentState(row["agent_state"]) is not AgentState.ACTIVE:
+                raise InvalidTransitionError(
+                    f"cannot start {task_id}: assigned agent is not active"
+                )
+            now = _utc_now()
+            connection.execute(
+                "UPDATE tasks SET state = ?, updated_at = ? WHERE task_id = ?",
+                (TaskState.RUNNING.value, now, task_id),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.started",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={"from": state.value, "to": TaskState.RUNNING.value},
+            )
+            return {"task_id": task_id, "state": TaskState.RUNNING.value}
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.start",
+            target_id=task_id,
+            payload={},
+            effect=effect,
+        )
+
+    def record_task_feedback(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        message: str,
+        payload: dict[str, Any],
+    ) -> CommandReceipt:
+        command_payload = {"message": message, "payload": payload}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task_row = connection.execute(
+                "SELECT state FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(task_id)
+            state = TaskState(task_row["state"])
+            if state is not TaskState.RUNNING:
+                raise InvalidTransitionError(
+                    f"cannot record feedback for {task_id}: task state is {state.value}"
+                )
+            sequence = int(
+                connection.execute(
+                    "SELECT COALESCE(MAX(sequence), 0) + 1 FROM task_feedback WHERE task_id = ?",
+                    (task_id,),
+                ).fetchone()[0]
+            )
+            feedback_id = f"feedback_{uuid4().hex}"
+            now = _utc_now()
+            connection.execute(
+                "INSERT INTO task_feedback(feedback_id, task_id, sequence, message, "
+                "payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (feedback_id, task_id, sequence, message, _canonical_json(payload), now),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.feedback.recorded",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "feedback_id": feedback_id,
+                    "sequence": sequence,
+                    "message": message,
+                },
+            )
+            return {
+                "feedback_id": feedback_id,
+                "task_id": task_id,
+                "sequence": sequence,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.feedback.record",
+            target_id=task_id,
+            payload=command_payload,
+            effect=effect,
+        )
+
+    def succeed_task(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        result: dict[str, Any],
+        evidence_observation_id: str,
+    ) -> CommandReceipt:
+        payload = {
+            "result": result,
+            "evidence_observation_id": evidence_observation_id,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task_row = connection.execute(
+                "SELECT state FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(task_id)
+            state = TaskState(task_row["state"])
+            if state is not TaskState.RUNNING:
+                raise InvalidTransitionError(
+                    f"cannot succeed {task_id}: task state is {state.value}"
+                )
+            observation = connection.execute(
+                "SELECT classification, kind, subject_id FROM observations "
+                "WHERE observation_id = ?",
+                (evidence_observation_id,),
+            ).fetchone()
+            if observation is None:
+                raise ObservationNotFoundError(evidence_observation_id)
+            if (
+                observation["classification"] != ObservationClass.OBSERVED.value
+                or observation["subject_id"] != task_id
+                or observation["kind"] != "adapter.result"
+            ):
+                raise EvidenceError(
+                    f"observation {evidence_observation_id} is not admissible completion evidence "
+                    f"for task {task_id}"
+                )
+
+            now = _utc_now()
+            connection.execute(
+                "UPDATE tasks SET state = ?, result_json = ?, evidence_observation_id = ?, "
+                "updated_at = ? WHERE task_id = ?",
+                (
+                    TaskState.SUCCEEDED.value,
+                    _canonical_json(result),
+                    evidence_observation_id,
+                    now,
+                    task_id,
+                ),
+            )
+
+            active_claims = connection.execute(
+                "SELECT claim_id, resource_id FROM resource_claims "
+                "WHERE owner_task_id = ? AND released_at IS NULL ORDER BY acquired_at",
+                (task_id,),
+            ).fetchall()
+            for claim in active_claims:
+                connection.execute(
+                    "UPDATE resource_claims SET released_at = ? WHERE claim_id = ?",
+                    (now, claim["claim_id"]),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="resource.claim.released",
+                    aggregate_type="resource",
+                    aggregate_id=claim["resource_id"],
+                    payload={
+                        "claim_id": claim["claim_id"],
+                        "owner_task_id": task_id,
+                    },
+                )
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.succeeded",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "from": state.value,
+                    "to": TaskState.SUCCEEDED.value,
+                    "evidence_observation_id": evidence_observation_id,
+                },
+            )
+            return {
+                "task_id": task_id,
+                "state": TaskState.SUCCEEDED.value,
+                "result": result,
+                "evidence_observation_id": evidence_observation_id,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.succeed",
+            target_id=task_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def get_task(self, task_id: str) -> ActionTask:
+        row = self.store.connection.execute(
+            "SELECT task_id, agent_id, title, state, result_json, evidence_observation_id, "
+            "created_at, updated_at FROM tasks WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+        if row is None:
+            raise TaskNotFoundError(task_id)
+        try:
+            state = TaskState(row["state"])
+        except ValueError as error:
+            raise RuntimeInvariantError(
+                f"task {task_id} has unknown state {row['state']!r}"
+            ) from error
+        return ActionTask(
+            task_id=row["task_id"],
+            agent_id=row["agent_id"],
+            title=row["title"],
+            state=state,
+            result=json.loads(row["result_json"]) if row["result_json"] is not None else None,
+            evidence_observation_id=row["evidence_observation_id"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    def list_task_feedback(self, task_id: str) -> list[TaskFeedback]:
+        rows = self.store.connection.execute(
+            "SELECT feedback_id, task_id, sequence, message, payload_json, created_at "
+            "FROM task_feedback WHERE task_id = ? ORDER BY sequence",
+            (task_id,),
+        ).fetchall()
+        return [
+            TaskFeedback(
+                feedback_id=row["feedback_id"],
+                task_id=row["task_id"],
+                sequence=int(row["sequence"]),
+                message=row["message"],
+                payload=json.loads(row["payload_json"]),
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    # ------------------------------------------------------------------
+    # Resources and exclusive claims
+    # ------------------------------------------------------------------
+
+    def create_resource(
+        self,
+        *,
+        command_id: str,
+        kind: str,
+        locator: str,
+    ) -> CommandReceipt:
+        payload = {"kind": kind, "locator": locator}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            resource_id = f"resource_{uuid4().hex}"
+            now = _utc_now()
+            connection.execute(
+                "INSERT INTO resources(resource_id, kind, locator, created_at) VALUES (?, ?, ?, ?)",
+                (resource_id, kind, locator, now),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="resource.created",
+                aggregate_type="resource",
+                aggregate_id=resource_id,
+                payload={"kind": kind, "locator": locator},
+            )
+            return {"resource_id": resource_id, "kind": kind, "locator": locator}
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="resource.create",
+            target_id="resource:new",
+            payload=payload,
+            effect=effect,
+        )
+
+    def claim_resource(
+        self,
+        *,
+        command_id: str,
+        resource_id: str,
+        owner_task_id: str,
+    ) -> CommandReceipt:
+        payload = {"owner_task_id": owner_task_id}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            resource = connection.execute(
+                "SELECT resource_id FROM resources WHERE resource_id = ?", (resource_id,)
+            ).fetchone()
+            if resource is None:
+                raise ResourceNotFoundError(resource_id)
+            task_row = connection.execute(
+                "SELECT state FROM tasks WHERE task_id = ?", (owner_task_id,)
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(owner_task_id)
+            task_state = TaskState(task_row["state"])
+            if task_state not in {TaskState.PENDING, TaskState.RUNNING}:
+                raise InvalidTransitionError(
+                    f"cannot claim resource for {owner_task_id}: task state is {task_state.value}"
+                )
+            active = connection.execute(
+                "SELECT claim_id, owner_task_id FROM resource_claims "
+                "WHERE resource_id = ? AND released_at IS NULL",
+                (resource_id,),
+            ).fetchone()
+            if active is not None:
+                raise ResourceConflictError(
+                    f"resource {resource_id} is already claimed by {active['owner_task_id']}"
+                )
+            generation = int(
+                connection.execute(
+                    "SELECT COALESCE(MAX(generation), 0) + 1 FROM resource_claims "
+                    "WHERE resource_id = ?",
+                    (resource_id,),
+                ).fetchone()[0]
+            )
+            claim_id = f"claim_{uuid4().hex}"
+            now = _utc_now()
+            try:
+                connection.execute(
+                    "INSERT INTO resource_claims(claim_id, resource_id, owner_task_id, generation, "
+                    "acquired_at, released_at) VALUES (?, ?, ?, ?, ?, NULL)",
+                    (claim_id, resource_id, owner_task_id, generation, now),
+                )
+            except sqlite3.IntegrityError as error:
+                raise ResourceConflictError(
+                    f"resource {resource_id} acquired concurrently"
+                ) from error
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="resource.claim.acquired",
+                aggregate_type="resource",
+                aggregate_id=resource_id,
+                payload={
+                    "claim_id": claim_id,
+                    "owner_task_id": owner_task_id,
+                    "generation": generation,
+                },
+            )
+            return {
+                "claim_id": claim_id,
+                "resource_id": resource_id,
+                "owner_task_id": owner_task_id,
+                "generation": generation,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="resource.claim",
+            target_id=resource_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def get_resource_claim(self, claim_id: str) -> ResourceClaim:
+        row = self.store.connection.execute(
+            "SELECT claim_id, resource_id, owner_task_id, generation, acquired_at, released_at "
+            "FROM resource_claims WHERE claim_id = ?",
+            (claim_id,),
+        ).fetchone()
+        if row is None:
+            raise ResourceNotFoundError(f"claim:{claim_id}")
+        return self._expose_claim(row)
+
+    def list_active_resource_claims(self, resource_id: str) -> list[ResourceClaim]:
+        rows = self.store.connection.execute(
+            "SELECT claim_id, resource_id, owner_task_id, generation, acquired_at, released_at "
+            "FROM resource_claims WHERE resource_id = ? AND released_at IS NULL "
+            "ORDER BY generation",
+            (resource_id,),
+        ).fetchall()
+        return [self._expose_claim(row) for row in rows]
+
+    @staticmethod
+    def _expose_claim(row: sqlite3.Row) -> ResourceClaim:
+        return ResourceClaim(
+            claim_id=row["claim_id"],
+            resource_id=row["resource_id"],
+            owner_task_id=row["owner_task_id"],
+            generation=int(row["generation"]),
+            acquired_at=row["acquired_at"],
+            released_at=row["released_at"],
+        )
+
+    # ------------------------------------------------------------------
+    # Observations
+    # ------------------------------------------------------------------
+
+    def record_observation(
+        self,
+        *,
+        command_id: str,
+        classification: ObservationClass,
+        source: str,
+        kind: str,
+        subject_id: str,
+        value: dict[str, Any],
+    ) -> CommandReceipt:
+        payload = {
+            "classification": classification.value,
+            "source": source,
+            "kind": kind,
+            "subject_id": subject_id,
+            "value": value,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task = connection.execute(
+                "SELECT task_id FROM tasks WHERE task_id = ?", (subject_id,)
+            ).fetchone()
+            if task is None:
+                raise TaskNotFoundError(subject_id)
+            observation_id = f"obs_{uuid4().hex}"
+            now = _utc_now()
+            connection.execute(
+                "INSERT INTO observations("
+                "observation_id, classification, source, kind, subject_id, value_json, observed_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    observation_id,
+                    classification.value,
+                    source,
+                    kind,
+                    subject_id,
+                    _canonical_json(value),
+                    now,
+                ),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="observation.recorded",
+                aggregate_type="task",
+                aggregate_id=subject_id,
+                payload={
+                    "observation_id": observation_id,
+                    "classification": classification.value,
+                    "source": source,
+                    "kind": kind,
+                },
+            )
+            return {
+                "observation_id": observation_id,
+                "classification": classification.value,
+                "subject_id": subject_id,
+                "kind": kind,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="observation.record",
+            target_id=subject_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def get_observation(self, observation_id: str) -> Observation:
+        row = self.store.connection.execute(
+            "SELECT observation_id, classification, source, kind, subject_id, value_json, "
+            "observed_at FROM observations WHERE observation_id = ?",
+            (observation_id,),
+        ).fetchone()
+        if row is None:
+            raise ObservationNotFoundError(observation_id)
+        try:
+            classification = ObservationClass(row["classification"])
+        except ValueError as error:
+            raise RuntimeInvariantError(
+                f"observation {observation_id} has unknown classification "
+                f"{row['classification']!r}"
+            ) from error
+        return Observation(
+            observation_id=row["observation_id"],
+            classification=classification,
+            source=row["source"],
+            kind=row["kind"],
+            subject_id=row["subject_id"],
+            value=json.loads(row["value_json"]),
+            observed_at=row["observed_at"],
+        )
+
+    # ------------------------------------------------------------------
+    # Event projection / command gate
+    # ------------------------------------------------------------------
+
     def list_events(self, *, aggregate_id: str | None = None) -> list[Event]:
         if aggregate_id is None:
             rows = self.store.connection.execute(
@@ -199,6 +770,7 @@ class RuntimeCore:
                 connection,
                 command_id=command_id,
                 event_type=event_type,
+                aggregate_type="agent",
                 aggregate_id=agent_id,
                 payload={"from": current.value, "to": next_state.value},
             )
@@ -277,6 +849,7 @@ class RuntimeCore:
         *,
         command_id: str,
         event_type: str,
+        aggregate_type: str,
         aggregate_id: str,
         payload: dict[str, Any],
     ) -> None:
@@ -287,7 +860,7 @@ class RuntimeCore:
             (
                 f"evt_{uuid4().hex}",
                 event_type,
-                "agent",
+                aggregate_type,
                 aggregate_id,
                 command_id,
                 None,

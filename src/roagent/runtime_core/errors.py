@@ -17,5 +17,25 @@ class AgentNotFoundError(RuntimeCoreError):
     """A requested managed agent does not exist."""
 
 
+class TaskNotFoundError(RuntimeCoreError):
+    """A requested action task does not exist."""
+
+
+class ResourceNotFoundError(RuntimeCoreError):
+    """A requested runtime resource does not exist."""
+
+
+class ResourceConflictError(RuntimeCoreError):
+    """An exclusive resource is already claimed by another task."""
+
+
+class ObservationNotFoundError(RuntimeCoreError):
+    """A requested observation does not exist."""
+
+
+class EvidenceError(RuntimeCoreError):
+    """A terminal transition lacks admissible runtime evidence."""
+
+
 class RuntimeInvariantError(RuntimeCoreError):
     """Durable state violates an internal invariant."""
