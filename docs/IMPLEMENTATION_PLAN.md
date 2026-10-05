@@ -64,7 +64,7 @@ Release the worktree claim on terminal success and reopen the DB.
 Acceptance:
 - complete the first vertical slice in `docs/RUNTIME_V1_SPEC.md`
 
-## Checkpoint A — Mandatory Orca audit
+## Checkpoint A — Mandatory Orca audit ✅ PASS / ON_PLAN
 
 Launch an independent read-only Orca reviewer.
 

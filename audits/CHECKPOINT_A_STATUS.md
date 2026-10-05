@@ -52,6 +52,15 @@ The candidate now:
 - `uv run pytest tests/runtime_core` → 15 passed
 - `uv run ruff check src tests` → all checks passed
 
+## Second independent Orca audit
+
+Candidate reviewed: `a1fcb37c6c9f0977ab9f3fcdcb349ede47fd137b`.
+
+- Code / architecture verdict: **PASS**
+- Plan-drift verdict: **ON_PLAN**
+
+The re-audit independently verified external-effect replay fencing, incarnation-bound evidence, worktree-claim enforcement, private persistence, transaction rollback, complete restart reconstruction, and terminal-task restart rejection. It found no new correctness or scope findings.
+
 ## Gate
 
-Checkpoint A is **not accepted yet**. A second independent Orca code audit and plan-drift audit must review the corrected commit. Phase 3 remains blocked until those verdicts clear the gate.
+Checkpoint A is **ACCEPTED**. Phase 3 is now unblocked. Raw auditor transcripts remain local under ignored `audits/results/`.
