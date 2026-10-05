@@ -17,6 +17,7 @@ from .errors import (
     EvidenceError,
     InvalidTransitionError,
     ObservationNotFoundError,
+    ResourceClaimRequiredError,
     ResourceConflictError,
     ResourceNotFoundError,
     RuntimeInvariantError,
@@ -55,7 +56,7 @@ class RuntimeCore:
     """The sole acceptance authority for durable runtime transitions."""
 
     def __init__(self, db_path: str | Path) -> None:
-        self.store = SQLiteStore(db_path)
+        self.__store = SQLiteStore(db_path)
 
     def __enter__(self) -> RuntimeCore:
         return self
@@ -64,7 +65,11 @@ class RuntimeCore:
         self.close()
 
     def close(self) -> None:
-        self.store.close()
+        self.__store.close()
+
+    @property
+    def schema_version(self) -> int:
+        return self.__store.schema_version
 
     # ------------------------------------------------------------------
     # ManagedAgent lifecycle
@@ -140,10 +145,10 @@ class RuntimeCore:
         )
 
     def get_agent(self, agent_id: str) -> ManagedAgent:
-        row = self.store.connection.execute(
+        row = self.__store.fetchone(
             "SELECT agent_id, name, state, created_at, updated_at FROM agents WHERE agent_id = ?",
             (agent_id,),
-        ).fetchone()
+        )
         if row is None:
             raise AgentNotFoundError(agent_id)
         try:
@@ -232,10 +237,24 @@ class RuntimeCore:
                 raise InvalidTransitionError(
                     f"cannot start {task_id}: assigned agent is not active"
                 )
+            claim = connection.execute(
+                "SELECT claim.claim_id, claim.resource_id "
+                "FROM resource_claims AS claim "
+                "JOIN resources AS resource ON resource.resource_id = claim.resource_id "
+                "WHERE claim.owner_task_id = ? AND claim.released_at IS NULL "
+                "AND resource.kind = 'worktree' "
+                "ORDER BY claim.generation LIMIT 1",
+                (task_id,),
+            ).fetchone()
+            if claim is None:
+                raise ResourceClaimRequiredError(
+                    f"cannot start {task_id}: no active worktree resource claim"
+                )
+            incarnation_id = f"inc_{uuid4().hex}"
             now = _utc_now()
             connection.execute(
-                "UPDATE tasks SET state = ?, updated_at = ? WHERE task_id = ?",
-                (TaskState.RUNNING.value, now, task_id),
+                "UPDATE tasks SET state = ?, incarnation_id = ?, updated_at = ? WHERE task_id = ?",
+                (TaskState.RUNNING.value, incarnation_id, now, task_id),
             )
             self._append_event(
                 connection,
@@ -243,9 +262,17 @@ class RuntimeCore:
                 event_type="task.started",
                 aggregate_type="task",
                 aggregate_id=task_id,
-                payload={"from": state.value, "to": TaskState.RUNNING.value},
+                payload={
+                    "from": state.value,
+                    "to": TaskState.RUNNING.value,
+                    "incarnation_id": incarnation_id,
+                },
             )
-            return {"task_id": task_id, "state": TaskState.RUNNING.value}
+            return {
+                "task_id": task_id,
+                "state": TaskState.RUNNING.value,
+                "incarnation_id": incarnation_id,
+            }
 
         return self._execute_command(
             command_id=command_id,
@@ -260,14 +287,19 @@ class RuntimeCore:
         *,
         command_id: str,
         task_id: str,
+        incarnation_id: str,
         message: str,
         payload: dict[str, Any],
     ) -> CommandReceipt:
-        command_payload = {"message": message, "payload": payload}
+        command_payload = {
+            "incarnation_id": incarnation_id,
+            "message": message,
+            "payload": payload,
+        }
 
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             task_row = connection.execute(
-                "SELECT state FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
             if task_row is None:
                 raise TaskNotFoundError(task_id)
@@ -275,6 +307,11 @@ class RuntimeCore:
             if state is not TaskState.RUNNING:
                 raise InvalidTransitionError(
                     f"cannot record feedback for {task_id}: task state is {state.value}"
+                )
+            if task_row["incarnation_id"] != incarnation_id:
+                raise EvidenceError(
+                    f"feedback execution {incarnation_id} does not match active execution "
+                    f"{task_row['incarnation_id']} for task {task_id}"
                 )
             sequence = int(
                 connection.execute(
@@ -299,12 +336,14 @@ class RuntimeCore:
                     "feedback_id": feedback_id,
                     "sequence": sequence,
                     "message": message,
+                    "incarnation_id": incarnation_id,
                 },
             )
             return {
                 "feedback_id": feedback_id,
                 "task_id": task_id,
                 "sequence": sequence,
+                "incarnation_id": incarnation_id,
             }
 
         return self._execute_command(
@@ -320,17 +359,13 @@ class RuntimeCore:
         *,
         command_id: str,
         task_id: str,
-        result: dict[str, Any],
         evidence_observation_id: str,
     ) -> CommandReceipt:
-        payload = {
-            "result": result,
-            "evidence_observation_id": evidence_observation_id,
-        }
+        payload = {"evidence_observation_id": evidence_observation_id}
 
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             task_row = connection.execute(
-                "SELECT state FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
             if task_row is None:
                 raise TaskNotFoundError(task_id)
@@ -340,15 +375,17 @@ class RuntimeCore:
                     f"cannot succeed {task_id}: task state is {state.value}"
                 )
             observation = connection.execute(
-                "SELECT classification, kind, subject_id FROM observations "
-                "WHERE observation_id = ?",
+                "SELECT classification, source, kind, subject_id, incarnation_id, value_json "
+                "FROM observations WHERE observation_id = ?",
                 (evidence_observation_id,),
             ).fetchone()
             if observation is None:
                 raise ObservationNotFoundError(evidence_observation_id)
             if (
                 observation["classification"] != ObservationClass.OBSERVED.value
+                or observation["source"] != "agent-adapter"
                 or observation["subject_id"] != task_id
+                or observation["incarnation_id"] != task_row["incarnation_id"]
                 or observation["kind"] != "adapter.result"
             ):
                 raise EvidenceError(
@@ -356,6 +393,7 @@ class RuntimeCore:
                     f"for task {task_id}"
                 )
 
+            result = json.loads(observation["value_json"])
             now = _utc_now()
             connection.execute(
                 "UPDATE tasks SET state = ?, result_json = ?, evidence_observation_id = ?, "
@@ -419,11 +457,11 @@ class RuntimeCore:
         )
 
     def get_task(self, task_id: str) -> ActionTask:
-        row = self.store.connection.execute(
-            "SELECT task_id, agent_id, title, state, result_json, evidence_observation_id, "
-            "created_at, updated_at FROM tasks WHERE task_id = ?",
+        row = self.__store.fetchone(
+            "SELECT task_id, agent_id, title, state, incarnation_id, result_json, "
+            "evidence_observation_id, created_at, updated_at FROM tasks WHERE task_id = ?",
             (task_id,),
-        ).fetchone()
+        )
         if row is None:
             raise TaskNotFoundError(task_id)
         try:
@@ -437,6 +475,7 @@ class RuntimeCore:
             agent_id=row["agent_id"],
             title=row["title"],
             state=state,
+            incarnation_id=row["incarnation_id"],
             result=json.loads(row["result_json"]) if row["result_json"] is not None else None,
             evidence_observation_id=row["evidence_observation_id"],
             created_at=row["created_at"],
@@ -444,11 +483,11 @@ class RuntimeCore:
         )
 
     def list_task_feedback(self, task_id: str) -> list[TaskFeedback]:
-        rows = self.store.connection.execute(
+        rows = self.__store.fetchall(
             "SELECT feedback_id, task_id, sequence, message, payload_json, created_at "
             "FROM task_feedback WHERE task_id = ? ORDER BY sequence",
             (task_id,),
-        ).fetchall()
+        )
         return [
             TaskFeedback(
                 feedback_id=row["feedback_id"],
@@ -520,9 +559,10 @@ class RuntimeCore:
             if task_row is None:
                 raise TaskNotFoundError(owner_task_id)
             task_state = TaskState(task_row["state"])
-            if task_state not in {TaskState.PENDING, TaskState.RUNNING}:
+            if task_state is not TaskState.PENDING:
                 raise InvalidTransitionError(
-                    f"cannot claim resource for {owner_task_id}: task state is {task_state.value}"
+                    f"cannot claim resource for {owner_task_id}: task state is {task_state.value}; "
+                    "resource ownership must be established before execution"
                 )
             active = connection.execute(
                 "SELECT claim_id, owner_task_id FROM resource_claims "
@@ -580,22 +620,22 @@ class RuntimeCore:
         )
 
     def get_resource_claim(self, claim_id: str) -> ResourceClaim:
-        row = self.store.connection.execute(
+        row = self.__store.fetchone(
             "SELECT claim_id, resource_id, owner_task_id, generation, acquired_at, released_at "
             "FROM resource_claims WHERE claim_id = ?",
             (claim_id,),
-        ).fetchone()
+        )
         if row is None:
             raise ResourceNotFoundError(f"claim:{claim_id}")
         return self._expose_claim(row)
 
     def list_active_resource_claims(self, resource_id: str) -> list[ResourceClaim]:
-        rows = self.store.connection.execute(
+        rows = self.__store.fetchall(
             "SELECT claim_id, resource_id, owner_task_id, generation, acquired_at, released_at "
             "FROM resource_claims WHERE resource_id = ? AND released_at IS NULL "
             "ORDER BY generation",
             (resource_id,),
-        ).fetchall()
+        )
         return [self._expose_claim(row) for row in rows]
 
     @staticmethod
@@ -613,7 +653,46 @@ class RuntimeCore:
     # Observations
     # ------------------------------------------------------------------
 
-    def record_observation(
+    def report_observation(
+        self,
+        *,
+        command_id: str,
+        source: str,
+        kind: str,
+        subject_id: str,
+        value: dict[str, Any],
+    ) -> CommandReceipt:
+        return self._record_observation(
+            command_id=command_id,
+            classification=ObservationClass.REPORTED,
+            source=source,
+            kind=kind,
+            subject_id=subject_id,
+            value=value,
+            incarnation_id=None,
+            require_matching_execution=False,
+        )
+
+    def _record_adapter_result(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        incarnation_id: str,
+        value: dict[str, Any],
+    ) -> CommandReceipt:
+        return self._record_observation(
+            command_id=command_id,
+            classification=ObservationClass.OBSERVED,
+            source="agent-adapter",
+            kind="adapter.result",
+            subject_id=task_id,
+            value=value,
+            incarnation_id=incarnation_id,
+            require_matching_execution=True,
+        )
+
+    def _record_observation(
         self,
         *,
         command_id: str,
@@ -622,6 +701,8 @@ class RuntimeCore:
         kind: str,
         subject_id: str,
         value: dict[str, Any],
+        incarnation_id: str | None,
+        require_matching_execution: bool,
     ) -> CommandReceipt:
         payload = {
             "classification": classification.value,
@@ -629,26 +710,44 @@ class RuntimeCore:
             "kind": kind,
             "subject_id": subject_id,
             "value": value,
+            "incarnation_id": incarnation_id,
         }
 
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             task = connection.execute(
-                "SELECT task_id FROM tasks WHERE task_id = ?", (subject_id,)
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?",
+                (subject_id,),
             ).fetchone()
             if task is None:
                 raise TaskNotFoundError(subject_id)
+            current_incarnation_id = task["incarnation_id"]
+            bound_incarnation_id = incarnation_id
+            if require_matching_execution:
+                if TaskState(task["state"]) is not TaskState.RUNNING:
+                    raise EvidenceError(
+                        f"cannot record adapter result for {subject_id}: task is not running"
+                    )
+                if not bound_incarnation_id or current_incarnation_id != bound_incarnation_id:
+                    raise EvidenceError(
+                        f"adapter result execution {bound_incarnation_id!r} does not match active "
+                        f"execution {current_incarnation_id!r} for task {subject_id}"
+                    )
+            elif bound_incarnation_id is None:
+                bound_incarnation_id = current_incarnation_id
+
             observation_id = f"obs_{uuid4().hex}"
             now = _utc_now()
             connection.execute(
                 "INSERT INTO observations("
-                "observation_id, classification, source, kind, subject_id, value_json, observed_at"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "observation_id, classification, source, kind, subject_id, incarnation_id, "
+                "value_json, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     observation_id,
                     classification.value,
                     source,
                     kind,
                     subject_id,
+                    bound_incarnation_id,
                     _canonical_json(value),
                     now,
                 ),
@@ -664,6 +763,7 @@ class RuntimeCore:
                     "classification": classification.value,
                     "source": source,
                     "kind": kind,
+                    "incarnation_id": bound_incarnation_id,
                 },
             )
             return {
@@ -671,6 +771,7 @@ class RuntimeCore:
                 "classification": classification.value,
                 "subject_id": subject_id,
                 "kind": kind,
+                "incarnation_id": bound_incarnation_id,
             }
 
         return self._execute_command(
@@ -682,11 +783,11 @@ class RuntimeCore:
         )
 
     def get_observation(self, observation_id: str) -> Observation:
-        row = self.store.connection.execute(
-            "SELECT observation_id, classification, source, kind, subject_id, value_json, "
-            "observed_at FROM observations WHERE observation_id = ?",
+        row = self.__store.fetchone(
+            "SELECT observation_id, classification, source, kind, subject_id, incarnation_id, "
+            "value_json, observed_at FROM observations WHERE observation_id = ?",
             (observation_id,),
-        ).fetchone()
+        )
         if row is None:
             raise ObservationNotFoundError(observation_id)
         try:
@@ -702,6 +803,7 @@ class RuntimeCore:
             source=row["source"],
             kind=row["kind"],
             subject_id=row["subject_id"],
+            incarnation_id=row["incarnation_id"],
             value=json.loads(row["value_json"]),
             observed_at=row["observed_at"],
         )
@@ -712,18 +814,18 @@ class RuntimeCore:
 
     def list_events(self, *, aggregate_id: str | None = None) -> list[Event]:
         if aggregate_id is None:
-            rows = self.store.connection.execute(
+            rows = self.__store.fetchall(
                 "SELECT event_id, event_type, aggregate_type, aggregate_id, command_id, "
                 "causation_id, correlation_id, occurred_at, payload_json "
                 "FROM events ORDER BY sequence"
-            ).fetchall()
+            )
         else:
-            rows = self.store.connection.execute(
+            rows = self.__store.fetchall(
                 "SELECT event_id, event_type, aggregate_type, aggregate_id, command_id, "
                 "causation_id, correlation_id, occurred_at, payload_json "
                 "FROM events WHERE aggregate_id = ? ORDER BY sequence",
                 (aggregate_id,),
-            ).fetchall()
+            )
         return [
             Event(
                 event_id=row["event_id"],
@@ -794,7 +896,7 @@ class RuntimeCore:
         effect: CommandEffect,
     ) -> CommandReceipt:
         fingerprint = _payload_hash(payload)
-        with self.store.transaction() as connection:
+        with self.__store.transaction() as connection:
             existing = connection.execute(
                 "SELECT kind, target_id, payload_hash FROM commands WHERE command_id = ?",
                 (command_id,),

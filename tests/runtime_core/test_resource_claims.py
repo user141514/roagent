@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from roagent.runtime_core.errors import ResourceConflictError
+from roagent.runtime_core.errors import InvalidTransitionError, ResourceConflictError
 from roagent.runtime_core.runtime import RuntimeCore
 
 
@@ -51,3 +51,40 @@ def test_exclusive_resource_claim_rejects_second_owner_without_side_effect(tmp_p
         active = runtime.list_active_resource_claims(resource_id)
         assert len(active) == 1
         assert active[0].owner_task_id == task_a
+
+
+def test_resource_claim_cannot_be_added_after_task_execution_starts(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime)
+        task_id = runtime.create_task(
+            command_id="cmd-task",
+            agent_id=agent_id,
+            title="task",
+        ).result["task_id"]
+        primary = runtime.create_resource(
+            command_id="cmd-primary-resource",
+            kind="worktree",
+            locator="E:/roagent/primary",
+        ).result["resource_id"]
+        late = runtime.create_resource(
+            command_id="cmd-late-resource",
+            kind="worktree",
+            locator="E:/roagent/late",
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="cmd-primary-claim",
+            resource_id=primary,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(command_id="cmd-start", task_id=task_id)
+        before = runtime.list_events()
+
+        with pytest.raises(InvalidTransitionError):
+            runtime.claim_resource(
+                command_id="cmd-late-claim",
+                resource_id=late,
+                owner_task_id=task_id,
+            )
+
+        assert runtime.list_events() == before
+        assert runtime.list_active_resource_claims(late) == []

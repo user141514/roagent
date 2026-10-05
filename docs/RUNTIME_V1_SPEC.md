@@ -141,9 +141,11 @@ Current operational state tables are materialized state. V1 is not full event so
 
 Resource: stable resource_id, kind, locator.
 
-ResourceClaim: claim_id, resource_id, owner_task_id, exclusive mode, generation, acquired_at, released_at.
+V1 ResourceClaims are inherently exclusive; there is no configurable claim mode yet.
 
-Invariant: at most one unreleased exclusive claim exists for a resource. Acceptance is transactional at the Runtime Core/persistence boundary.
+ResourceClaim fields: claim_id, resource_id, owner_task_id, generation, acquired_at, released_at.
+
+Invariant: at most one unreleased claim exists for a resource. Acceptance is transactional at the Runtime Core/persistence boundary.
 
 Initial resource kind: `worktree`.
 
@@ -154,7 +156,7 @@ Facts are classified as:
 - `reported`: an agent says something,
 - `inferred`: Runtime Core derives a conclusion.
 
-Minimum fields: observation_id, source, kind, subject_id, value_json, observed_at.
+Minimum fields: observation_id, classification, source, kind, subject_id, incarnation_id, value_json, observed_at.
 
 A reported observation cannot directly commit a terminal Task state.
 
@@ -177,16 +179,14 @@ Transactions must keep state mutation and its corresponding event/receipt consis
 
 ## Supervisor and adapter contract
 
-Minimal adapter interface:
+Checkpoint A uses the smallest adapter contract needed to prove one restart-safe external execution:
 
 ```python
 class AgentAdapter(Protocol):
-    async def configure(self, ...): ...
-    async def start_task(self, ...): ...
-    async def cancel_task(self, ...): ...
-    async def stop(self, ...): ...
-    async def observe(self, ...): ...
+    async def start_task(self, task: ActionTask) -> AdapterExecution: ...
 ```
+
+Phase 3 expands the V1 adapter contract with configure/cancel/stop/observe once failure, cancellation, and liveliness semantics are implemented.
 
 V1 starts with `FakeAgentAdapter` only. Real Codex/Claude/OpenCode adapters are out of scope until the kernel checkpoint passes.
 

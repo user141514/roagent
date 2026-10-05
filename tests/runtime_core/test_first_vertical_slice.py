@@ -1,11 +1,35 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 
-from roagent.runtime_core.models import ObservationClass, TaskState
+import pytest
+
+from roagent.runtime_core.errors import InvalidTransitionError
+from roagent.runtime_core.models import AgentState, ObservationClass, TaskState
 from roagent.runtime_core.runtime import RuntimeCore
 from roagent.supervisor.fake_adapter import FakeAgentAdapter
 from roagent.supervisor.supervisor import Supervisor
+
+DURABLE_TABLES = (
+    "agents",
+    "tasks",
+    "resources",
+    "resource_claims",
+    "commands",
+    "command_receipts",
+    "events",
+    "observations",
+    "task_feedback",
+)
+
+
+def _snapshot_database(db_path):
+    with sqlite3.connect(db_path) as connection:
+        return {
+            table: connection.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
+            for table in DURABLE_TABLES
+        }
 
 
 def _create_active_agent(runtime: RuntimeCore) -> str:
@@ -80,10 +104,24 @@ def test_first_vertical_slice_executes_and_recovers_after_restart(tmp_path):
         assert "resource.claim.released" in event_types
         assert "task.succeeded" in event_types
 
+        before_rejected_restart = _snapshot_database(db_path)
+        with pytest.raises(InvalidTransitionError):
+            runtime.start_task(command_id="cmd-terminal-restart", task_id=task_id)
+        assert _snapshot_database(db_path) == before_rejected_restart
+
+        before_restart = _snapshot_database(db_path)
+
     with RuntimeCore(db_path) as reopened:
+        assert reopened.get_agent(agent_id).state is AgentState.ACTIVE
         finished = reopened.get_task(task_id)
         assert finished.state is TaskState.SUCCEEDED
         assert finished.result == {"summary": "vertical slice complete"}
+        assert finished.incarnation_id is not None
         assert reopened.get_resource_claim(claim_id).released_at is not None
         assert len(reopened.list_task_feedback(task_id)) == 2
-        assert reopened.get_observation(finished.evidence_observation_id).kind == "adapter.result"
+        observation = reopened.get_observation(finished.evidence_observation_id)
+        assert observation.kind == "adapter.result"
+        assert observation.incarnation_id == finished.incarnation_id
+        after_restart = _snapshot_database(db_path)
+
+    assert after_restart == before_restart

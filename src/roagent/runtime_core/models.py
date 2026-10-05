@@ -44,6 +44,7 @@ class ActionTask:
     agent_id: str
     title: str
     state: TaskState
+    incarnation_id: str | None
     result: dict[str, Any] | None
     evidence_observation_id: str | None
     created_at: str
@@ -67,6 +68,7 @@ class Observation:
     source: str
     kind: str
     subject_id: str
+    incarnation_id: str | None
     value: dict[str, Any]
     observed_at: str
 

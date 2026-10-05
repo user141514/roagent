@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from roagent.runtime_core.errors import EvidenceError
-from roagent.runtime_core.models import ObservationClass, TaskState
+from roagent.runtime_core.models import TaskState
 from roagent.runtime_core.runtime import RuntimeCore
 
 
@@ -18,10 +18,19 @@ def test_reported_evidence_cannot_finalize_task(tmp_path):
             agent_id=agent_id,
             title="verify evidence gate",
         ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="resource-create",
+            kind="worktree",
+            locator="E:/roagent",
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="resource-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
         runtime.start_task(command_id="task-start", task_id=task_id)
-        reported = runtime.record_observation(
+        reported = runtime.report_observation(
             command_id="reported-result",
-            classification=ObservationClass.REPORTED,
             source="agent-text",
             kind="adapter.result",
             subject_id=task_id,
@@ -33,7 +42,6 @@ def test_reported_evidence_cannot_finalize_task(tmp_path):
             runtime.succeed_task(
                 command_id="invalid-success",
                 task_id=task_id,
-                result={"summary": "reported completion"},
                 evidence_observation_id=reported.result["observation_id"],
             )
 

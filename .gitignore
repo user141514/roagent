@@ -15,3 +15,6 @@ build/
 
 # Large upstream study repositories are local references, not product source.
 references/frontend/*/
+
+# Raw audit transcripts and emergency patches are local evidence; commit concise audit summaries instead.
+audits/results/

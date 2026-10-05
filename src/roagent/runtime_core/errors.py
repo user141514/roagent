@@ -29,12 +29,20 @@ class ResourceConflictError(RuntimeCoreError):
     """An exclusive resource is already claimed by another task."""
 
 
+class ResourceClaimRequiredError(RuntimeCoreError):
+    """A task cannot execute without its required active resource claim."""
+
+
 class ObservationNotFoundError(RuntimeCoreError):
     """A requested observation does not exist."""
 
 
 class EvidenceError(RuntimeCoreError):
     """A terminal transition lacks admissible runtime evidence."""
+
+
+class ExternalEffectUnknownError(RuntimeCoreError):
+    """A durable command may already have caused an external effect."""
 
 
 class RuntimeInvariantError(RuntimeCoreError):

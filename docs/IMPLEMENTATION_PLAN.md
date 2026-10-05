@@ -10,10 +10,10 @@ Current action
 
 ## Phase 0 — Repository bootstrap
 
-- [ ] Initialize root Git repository at `E:\\roagent`.
-- [ ] Keep frontend references ignored/read-only.
-- [ ] Add project engineering contract and authoritative runtime spec.
-- [ ] Establish Python/uv/pytest project skeleton.
+- [x] Initialize root Git repository at `E:\\roagent`.
+- [x] Keep frontend references ignored/read-only.
+- [x] Add project engineering contract and authoritative runtime spec.
+- [x] Establish Python/uv/pytest project skeleton.
 
 Checkpoint evidence:
 - clean Git status after commit
@@ -21,7 +21,7 @@ Checkpoint evidence:
 
 ## Phase 1 — Kernel Slice A: lifecycle + command ledger
 
-### Task 1.1 — Persistence bootstrap
+### Task 1.1 — Persistence bootstrap ✅
 Implement SQLite connection, WAL, schema initialization and transactional repository boundary.
 
 Acceptance:
@@ -29,7 +29,7 @@ Acceptance:
 - reopening preserves rows
 - schema initialization is idempotent
 
-### Task 1.2 — Command ledger and replay
+### Task 1.2 — Command ledger and replay ✅
 Implement stable `command_id`, payload fingerprint, receipts and replay/conflict semantics.
 
 Acceptance:
@@ -37,7 +37,7 @@ Acceptance:
 - no duplicate transition event
 - same command id + different payload is rejected
 
-### Task 1.3 — ManagedAgent lifecycle
+### Task 1.3 — ManagedAgent lifecycle ✅
 Implement legal transitions only through Runtime Core.
 
 Acceptance:
@@ -49,16 +49,16 @@ Checkpoint micro-test:
 
 ## Phase 2 — Kernel Slice B: Task + Resource Claim + Fake Adapter
 
-### Task 2.1 — ActionTask lifecycle
-Implement pending/running/cancelling/terminal transitions.
+### Task 2.1 — ActionTask success path ✅
+Implement only pending → running → succeeded for the first restart-safe slice. Cancellation and failure transitions remain Phase 3 work.
 
-### Task 2.2 — Worktree ResourceClaim
+### Task 2.2 — Worktree ResourceClaim ✅
 Implement one exclusive unreleased claim per resource.
 
-### Task 2.3 — FakeAgentAdapter + Supervisor
+### Task 2.3 — FakeAgentAdapter + Supervisor ✅
 Execute one deterministic task with durable feedback and result.
 
-### Task 2.4 — Release and restart recovery
+### Task 2.4 — Release and restart recovery ✅
 Release the worktree claim on terminal success and reopen the DB.
 
 Acceptance:
@@ -87,8 +87,8 @@ Do not begin Phase 3 until blocking findings are resolved or the spec is deliber
 
 ## Phase 3 — Failure and liveness semantics
 
-### Task 3.1 — Task cancellation
-Cancellation becomes an explicit command/transition.
+### Task 3.1 — Task cancellation and adapter control surface
+Cancellation becomes an explicit command/transition. Expand the adapter contract with the configure/cancel/stop/observe methods required by V1 failure handling.
 
 ### Task 3.2 — Liveliness lease
 Introduce lease holder, expiry and renewal.

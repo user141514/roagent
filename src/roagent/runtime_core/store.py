@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from .errors import RuntimeInvariantError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 1
 
-_MIGRATION_V1 = """
+_INITIAL_SCHEMA = """
 CREATE TABLE IF NOT EXISTS agents (
     agent_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -51,24 +52,27 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE INDEX IF NOT EXISTS idx_events_aggregate
     ON events(aggregate_type, aggregate_id, sequence);
-"""
 
-_MIGRATION_V2 = """
 CREATE TABLE IF NOT EXISTS observations (
     observation_id TEXT PRIMARY KEY,
     classification TEXT NOT NULL,
     source TEXT NOT NULL,
     kind TEXT NOT NULL,
     subject_id TEXT NOT NULL,
+    incarnation_id TEXT,
     value_json TEXT NOT NULL,
     observed_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_observations_task_incarnation
+    ON observations(subject_id, incarnation_id, observed_at);
 
 CREATE TABLE IF NOT EXISTS tasks (
     task_id TEXT PRIMARY KEY,
     agent_id TEXT NOT NULL REFERENCES agents(agent_id),
     title TEXT NOT NULL,
     state TEXT NOT NULL,
+    incarnation_id TEXT,
     result_json TEXT,
     evidence_observation_id TEXT REFERENCES observations(observation_id),
     created_at TEXT NOT NULL,
@@ -113,11 +117,6 @@ CREATE INDEX IF NOT EXISTS idx_task_feedback_order
     ON task_feedback(task_id, sequence);
 """
 
-_MIGRATIONS = {
-    1: _MIGRATION_V1,
-    2: _MIGRATION_V2,
-}
-
 
 class SQLiteStore:
     """Owns the SQLite connection and transaction boundary for Runtime Core."""
@@ -125,44 +124,64 @@ class SQLiteStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(self.path, isolation_level=None)
-        self.connection.row_factory = sqlite3.Row
-        self.connection.execute("PRAGMA foreign_keys = ON")
-        self.connection.execute("PRAGMA busy_timeout = 5000")
-        self.connection.execute("PRAGMA journal_mode = WAL")
+        self.__connection = sqlite3.connect(self.path, isolation_level=None)
+        self.__connection.row_factory = sqlite3.Row
+        self.__connection.execute("PRAGMA foreign_keys = ON")
+        self.__connection.execute("PRAGMA busy_timeout = 5000")
+        self.__connection.execute("PRAGMA journal_mode = WAL")
         self._initialize_schema()
 
     def _initialize_schema(self) -> None:
-        current = int(self.connection.execute("PRAGMA user_version").fetchone()[0])
+        current = int(self.__connection.execute("PRAGMA user_version").fetchone()[0])
         if current > SCHEMA_VERSION:
             raise RuntimeInvariantError(
                 f"database schema {current} is newer than runtime schema {SCHEMA_VERSION}"
             )
-        for version in range(current + 1, SCHEMA_VERSION + 1):
-            migration = _MIGRATIONS[version]
-            script = (
-                "BEGIN IMMEDIATE;\n"
-                f"{migration}\n"
-                f"PRAGMA user_version = {version};\n"
-                "COMMIT;"
+        if current not in (0, SCHEMA_VERSION):
+            raise RuntimeInvariantError(
+                f"database schema {current} is unsupported before the first public release"
             )
-            try:
-                self.connection.executescript(script)
-            except BaseException:
-                if self.connection.in_transaction:
-                    self.connection.rollback()
-                raise
+        script = (
+            "BEGIN IMMEDIATE;\n"
+            f"{_INITIAL_SCHEMA}\n"
+            f"PRAGMA user_version = {SCHEMA_VERSION};\n"
+            "COMMIT;"
+        )
+        try:
+            self.__connection.executescript(script)
+        except BaseException:
+            if self.__connection.in_transaction:
+                self.__connection.rollback()
+            raise
+
+    @property
+    def schema_version(self) -> int:
+        return int(self.__connection.execute("PRAGMA user_version").fetchone()[0])
+
+    def fetchone(
+        self,
+        query: str,
+        parameters: Iterable[Any] = (),
+    ) -> sqlite3.Row | None:
+        return self.__connection.execute(query, tuple(parameters)).fetchone()
+
+    def fetchall(
+        self,
+        query: str,
+        parameters: Iterable[Any] = (),
+    ) -> list[sqlite3.Row]:
+        return self.__connection.execute(query, tuple(parameters)).fetchall()
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        self.connection.execute("BEGIN IMMEDIATE")
+        self.__connection.execute("BEGIN IMMEDIATE")
         try:
-            yield self.connection
+            yield self.__connection
         except BaseException:
-            self.connection.rollback()
+            self.__connection.rollback()
             raise
         else:
-            self.connection.commit()
+            self.__connection.commit()
 
     def close(self) -> None:
-        self.connection.close()
+        self.__connection.close()

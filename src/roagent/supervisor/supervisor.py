@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from roagent.runtime_core.models import ObservationClass, TaskState
+from roagent.runtime_core.errors import ExternalEffectUnknownError, RuntimeInvariantError
+from roagent.runtime_core.models import TaskState
 from roagent.runtime_core.runtime import RuntimeCore
 
 from .adapter import AgentAdapter
@@ -19,29 +20,41 @@ class Supervisor:
             task_id=task_id,
         )
         task = self._runtime.get_task(task_id)
-        if start.replayed and task.state is TaskState.SUCCEEDED:
-            return
+
+        if start.replayed:
+            if task.state is TaskState.SUCCEEDED:
+                return
+            raise ExternalEffectUnknownError(
+                f"task {task_id} already has execution {task.incarnation_id}; "
+                "external effect may already have happened"
+            )
+
+        incarnation_id = start.result["incarnation_id"]
+        if not isinstance(incarnation_id, str) or not incarnation_id:
+            raise RuntimeInvariantError(f"task {task_id} start receipt has no incarnation_id")
+        if task.incarnation_id != incarnation_id or task.state is not TaskState.RUNNING:
+            raise RuntimeInvariantError(
+                f"task {task_id} projection disagrees with start receipt execution {incarnation_id}"
+            )
 
         execution = await self._adapter.start_task(task)
         for index, feedback in enumerate(execution.feedback, start=1):
             self._runtime.record_task_feedback(
                 command_id=f"supervisor:{task_id}:feedback:{index}",
                 task_id=task_id,
+                incarnation_id=incarnation_id,
                 message=feedback.message,
                 payload=feedback.payload,
             )
 
-        observed = self._runtime.record_observation(
+        observed = self._runtime._record_adapter_result(
             command_id=f"supervisor:{task_id}:result-observation",
-            classification=ObservationClass.OBSERVED,
-            source="agent-adapter",
-            kind="adapter.result",
-            subject_id=task_id,
+            task_id=task_id,
+            incarnation_id=incarnation_id,
             value=execution.result,
         )
         self._runtime.succeed_task(
             command_id=f"supervisor:{task_id}:succeed",
             task_id=task_id,
-            result=execution.result,
             evidence_observation_id=observed.result["observation_id"],
         )
