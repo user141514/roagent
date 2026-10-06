@@ -119,9 +119,11 @@ Transport timeout after external start/cancel dispatch is treated conservatively
 
 No additional UNKNOWN state machine is introduced; the durable command receipt plus Task state/incarnation are the replay fence.
 
-## Checkpoint B — Mandatory Orca audit
+## Checkpoint B — Mandatory Orca audit ✅ PASS / ON_PLAN
 
-Repeat architecture + plan-drift audit, with special focus on recovery/failsafe.
+Independent read-only Orca audits at candidate `563e0cc` found no correctness blocker and no plan drift. Evidence and non-blocking risks are recorded in `audits/CHECKPOINT_B_STATUS.md`.
+
+Phase 4 is unblocked.
 
 ## Phase 4 — Minimal operator surfaces
 
