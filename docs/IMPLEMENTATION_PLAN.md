@@ -143,8 +143,8 @@ The CLI never touches SQLite directly and does not expose `task start/succeed/fa
 ### Task 4.2 — FastAPI adapter ✅
 A thin FastAPI transport adapter now exposes the same safe operator surface as the CLI: agent setup, Task creation/inspection, Resource creation/claim, lease inspection, event history and health. Requests optionally carry durable `command_id` values; runtime-domain errors are translated to HTTP status/detail without duplicating business state. The adapter owns no lifecycle state and never touches SQLite directly. Direct execution/terminal-evidence routes remain intentionally absent.
 
-### Task 4.3 — OpenAPI-generated TypeScript client
-Pending.
+### Task 4.3 — OpenAPI-generated TypeScript client ✅
+FastAPI's live OpenAPI schema is exported deterministically to `frontend/openapi.json`; `openapi-typescript` generates `src/runtime-client/schema.d.ts`, and `openapi-fetch` supplies a thin typed client. The generated schema is bound to the exact OpenAPI snapshot with a SHA-256 header, and pytest checks both schema freshness and that direct execution/terminal-evidence routes remain absent. TypeScript is compiled in strict/no-emit mode.
 
 ### Task 4.4 — Minimal browser inspector
 Pending.

@@ -1,0 +1,16 @@
+{
+  "name": "roagent-runtime-client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "cd .. && uv run python scripts/generate_runtime_client.py",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3"
+  }
+}
