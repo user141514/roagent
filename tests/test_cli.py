@@ -5,6 +5,7 @@ import json
 from fastapi.testclient import TestClient
 
 from roagent.cli import main
+from roagent.launcher import LaunchResult
 from roagent.runtime_core.runtime import RuntimeCore
 
 
@@ -701,6 +702,45 @@ def test_cli_serve_can_pass_built_ui_directory_to_fastapi(tmp_path, monkeypatch)
     with TestClient(app) as client:
         assert "Mission Control" in client.get("/").text
         assert client.get("/health").json()["ready"] is True
+
+
+def test_cli_launch_delegates_to_launcher_without_owning_runtime_state(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_launch_runtime(*, repo_root, db_path):
+        calls.append((repo_root, db_path))
+        return LaunchResult(ok=True, started_runtime=True)
+
+    monkeypatch.setattr("roagent.launcher.launch_runtime", fake_launch_runtime)
+
+    db_path = tmp_path / "runtime.sqlite3"
+    code = main([
+        "--db",
+        str(db_path),
+        "launch",
+        "--repo-root",
+        str(tmp_path),
+    ])
+
+    assert code == 0
+    assert calls == [(tmp_path, db_path)]
+
+
+def test_cli_launch_returns_failure_when_launcher_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "roagent.launcher.launch_runtime",
+        lambda **_kwargs: LaunchResult(ok=False, error="blocked"),
+    )
+
+    code = main([
+        "--db",
+        str(tmp_path / "runtime.sqlite3"),
+        "launch",
+        "--repo-root",
+        str(tmp_path),
+    ])
+
+    assert code == 2
 
 
 def test_cli_does_not_expose_task_execution_or_terminal_evidence_commands(tmp_path):

@@ -898,7 +898,7 @@ Acceptance:
 - OpenAPI/generated-client contracts remain unchanged,
 - Runtime Core imports no frontend or launcher concerns.
 
-### Task 17.2 — Idempotent background launcher
+### Task 17.2 — Idempotent background launcher ✅
 
 Add a Windows launcher that serializes startup, observes live Runtime health,
 reuses a healthy Runtime, and starts one hidden Runtime only when unreachable.

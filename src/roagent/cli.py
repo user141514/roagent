@@ -234,6 +234,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--ui-dir", type=Path)
 
+    launch = sub.add_parser("launch")
+    launch.add_argument("--repo-root", type=Path, default=Path("."))
+
     return parser
 
 
@@ -251,6 +254,12 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port,
         )
         return 0
+
+    if args.group == "launch":
+        from .launcher import launch_runtime
+
+        result = launch_runtime(repo_root=args.repo_root, db_path=args.db)
+        return 0 if result.ok else 2
 
     with RuntimeCore(args.db) as runtime:
         if args.group == "agent":
