@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { createRuntimeClient } from "./runtime-client/client";
 import type { components } from "./runtime-client/schema";
 
@@ -36,6 +37,7 @@ function parseObjectJson(value: string): Record<string, unknown> {
 export function App() {
   const client = useMemo(() => createRuntimeClient(window.location.origin), []);
   const [health, setHealth] = useState<unknown>({ status: "loading" });
+  const [activeView, setActiveView] = useState<WorkspaceKey>("overview");
 
   const [goalTitle, setGoalTitle] = useState("Ship reliable local agent runtime");
   const [goalAcceptanceCriteria, setGoalAcceptanceCriteria] = useState(
@@ -599,453 +601,867 @@ export function App() {
     await refreshPending(agentId);
   }
 
+  const healthReady =
+    !!health &&
+    typeof health === "object" &&
+    "ready" in health &&
+    (health as { ready?: unknown }).ready === true;
+
+  const inspectorValue: unknown =
+    activeView === "overview"
+      ? health
+      : activeView === "goals"
+        ? goal ?? goalMutation
+        : activeView === "tasks"
+          ? task
+          : activeView === "artifacts"
+            ? artifact ?? artifactMutation ?? taskArtifacts
+            : activeView === "channels"
+              ? topic ?? topicMutation ?? {
+                  deadline,
+                  retained,
+                  subscriptions,
+                  pendingDeliveries,
+                }
+              : events;
+
+  const inspectorHint =
+    activeView === "overview"
+      ? "Runtime health is transport state, not a second lifecycle authority."
+      : activeView === "goals"
+        ? "Goal identity and Task membership are read from Runtime Core."
+        : activeView === "tasks"
+          ? "Task lifecycle, incarnation and evidence remain Runtime Core authority."
+          : activeView === "artifacts"
+            ? "Artifact rows are durable references, not file existence or completion proof."
+            : activeView === "channels"
+              ? "Delivery and retention state are Runtime Core projections."
+              : "Event payloads explain accepted runtime transitions.";
+
   return (
-    <main>
-      <header>
-        <p className="eyebrow">RoAgent Runtime V1</p>
-        <h1>Runtime Inspector</h1>
-        <p className="subtitle">
-          Operator views and local controls over the authoritative Runtime Core.
-        </p>
-      </header>
-
-      <section>
-        <h2>Health</h2>
-        <JsonBlock value={health} />
-      </section>
-
-      <section>
-        <h2>Goal</h2>
-        <p className="hint">
-          Goal is durable user intent only. The browser owns no Goal lifecycle,
-          completion state, planner, or scheduler.
-        </p>
-
-        <h3>Create goal</h3>
-        <form className="form-grid" onSubmit={createGoal}>
-          <input
-            aria-label="Goal title"
-            value={goalTitle}
-            onChange={(event) => setGoalTitle(event.target.value)}
-            placeholder="What should happen?"
-          />
-          <input
-            aria-label="Goal acceptance criteria"
-            value={goalAcceptanceCriteria}
-            onChange={(event) => setGoalAcceptanceCriteria(event.target.value)}
-            placeholder="How will success be recognized?"
-          />
-          <button type="submit">Create goal</button>
-        </form>
-
-        <h3>Inspect goal</h3>
-        <form onSubmit={inspectGoal}>
-          <input
-            aria-label="Goal id"
-            value={goalId}
-            onChange={(event) => setGoalId(event.target.value)}
-            placeholder="goal_..."
-          />
-          <button type="submit">Inspect goal</button>
-        </form>
-
-        {goalError ? <p className="error">{goalError}</p> : null}
-        {goalMutation ? (
-          <div className="result-block">
-            <h3>Last Goal mutation</h3>
-            <JsonBlock value={goalMutation} />
-          </div>
-        ) : null}
-        {goal ? (
-          <div className="two-column">
-            <div>
-              <h3>Goal projection</h3>
-              <JsonBlock value={goal} />
+    <MissionShell
+      activeView={activeView}
+      health={health}
+      inspector={
+        <>
+          <div className="inspector-section">
+            <div className="inspector-section-title">
+              <span>Current projection</span>
+              <code>{activeView}</code>
             </div>
-            <div>
-              <h3>Goal Tasks</h3>
-              {goalTasks.length ? (
-                <ul className="plain-list">
-                  {goalTasks.map((item) => (
-                    <li key={item.task_id}>
-                      <span>
-                        <code>{item.task_id}</code>
-                        <small>{item.title}</small>
-                      </span>
-                      <code>{item.state}</code>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="hint">No Tasks are bound to this Goal.</p>
-              )}
-            </div>
-          </div>
-        ) : null}
-      </section>
-
-      <section>
-        <h2>Task</h2>
-        <form onSubmit={lookupTask}>
-          <input
-            aria-label="Task id"
-            value={taskId}
-            onChange={(event) => setTaskId(event.target.value)}
-            placeholder="task_..."
-          />
-          <button type="submit">Inspect task</button>
-        </form>
-        {taskError ? <p className="error">{taskError}</p> : null}
-        {taskActionMessage ? <p className="hint">{taskActionMessage}</p> : null}
-        {task ? (
-          <>
-            <div className="task-actions">
-              <button type="button" onClick={() => void runTask()}>
-                Run task
-              </button>
-              <button
-                className="secondary"
-                type="button"
-                onClick={() => void cancelTask()}
-              >
-                Cancel task
-              </button>
-            </div>
-            {(task.state === "running" || task.state === "cancelling") &&
-            task.incarnation_id ? (
-              <form className="reconcile-panel" onSubmit={reconcileTask}>
-                <div>
-                  <strong>Recover stranded execution</strong>
-                  <p className="hint">
-                    Current state: <code>{task.state}</code>. Incarnation:{" "}
-                    <code>{task.incarnation_id}</code>. This cannot mark a task
-                    succeeded.
-                  </p>
-                </div>
-                <input
-                  aria-label="Reconciliation reason"
-                  value={reconcileReason}
-                  onChange={(event) => setReconcileReason(event.target.value)}
-                  placeholder="Why is the external process known to be stopped?"
-                />
-                <label className="confirmation">
-                  <input
-                    type="checkbox"
-                    checked={reconcileConfirmed}
-                    onChange={(event) =>
-                      setReconcileConfirmed(event.target.checked)
-                    }
-                  />
-                  I independently verified that the external effect is
-                  quiescent and will no longer mutate the claimed resource.
-                </label>
-                <button
-                  className="danger"
-                  type="submit"
-                  disabled={!reconcileConfirmed || !reconcileReason.trim()}
-                >
-                  Reconcile stranded task
-                </button>
-              </form>
-            ) : null}
-            <JsonBlock value={task} />
-          </>
-        ) : null}
-      </section>
-
-      <section>
-        <h2>Artifact</h2>
-        <p className="hint">
-          Artifact is a durable output reference only. Registration does not
-          prove the locator exists, own the file, or complete the Task.
-        </p>
-
-        <h3>Register artifact reference</h3>
-        <form className="form-grid" onSubmit={createArtifact}>
-          <input
-            aria-label="Artifact task id"
-            value={artifactTaskId}
-            onChange={(event) => setArtifactTaskId(event.target.value)}
-            placeholder="task_..."
-          />
-          <input
-            aria-label="Artifact name"
-            value={artifactName}
-            onChange={(event) => setArtifactName(event.target.value)}
-            placeholder="report.md"
-          />
-          <input
-            aria-label="Artifact kind"
-            value={artifactKind}
-            onChange={(event) => setArtifactKind(event.target.value)}
-            placeholder="file"
-          />
-          <input
-            aria-label="Artifact locator"
-            value={artifactLocator}
-            onChange={(event) => setArtifactLocator(event.target.value)}
-            placeholder="E:/worktree/report.md"
-          />
-          <button type="submit">Register artifact</button>
-        </form>
-
-        <div className="two-column">
-          <div>
-            <h3>Inspect artifact</h3>
-            <form onSubmit={inspectArtifact}>
-              <input
-                aria-label="Artifact id"
-                value={artifactId}
-                onChange={(event) => setArtifactId(event.target.value)}
-                placeholder="artifact_..."
-              />
-              <button type="submit">Inspect artifact</button>
-            </form>
-          </div>
-          <div>
-            <h3>Task Artifacts</h3>
-            <form onSubmit={inspectTaskArtifacts}>
-              <button type="submit">Load task artifacts</button>
-            </form>
-          </div>
-        </div>
-
-        {artifactError ? <p className="error">{artifactError}</p> : null}
-        {artifactMutation ? (
-          <div className="result-block">
-            <h3>Last Artifact mutation</h3>
-            <JsonBlock value={artifactMutation} />
-          </div>
-        ) : null}
-        <div className="two-column">
-          <div>
-            <h3>Artifact projection</h3>
-            {artifact ? (
-              <JsonBlock value={artifact} />
+            {inspectorValue ? (
+              <JsonBlock value={inspectorValue} />
             ) : (
-              <p className="hint">No Artifact selected.</p>
+              <div className="inspector-empty">
+                <strong>No projection selected</strong>
+                <span>Choose or load an object in the workspace.</span>
+              </div>
             )}
           </div>
-          <div>
-            <h3>Task Artifact references</h3>
+          <div className="inspector-footnote">{inspectorHint}</div>
+        </>
+      }
+      onViewChange={setActiveView}
+    >
+      {activeView === "overview" ? (
+        <div className="workspace-stack">
+          <div className="workspace-hero">
+            <p className="workspace-kicker">Local-first agent operations</p>
+            <h2>Operate the work, not the machinery.</h2>
+            <p>
+              Goals, Tasks, Channels and Artifacts stay simple here. Runtime
+              ownership, receipts, incarnations and evidence remain available
+              in the inspector when you need to diagnose them.
+            </p>
+          </div>
+
+          <div className="overview-grid">
+            <button
+              className="overview-card"
+              onClick={() => setActiveView("goals")}
+              type="button"
+            >
+              <span className="overview-card-index">01</span>
+              <strong>Goals</strong>
+              <p>Define intent and acceptance criteria.</p>
+              <span className="overview-card-link">Open goals →</span>
+            </button>
+            <button
+              className="overview-card"
+              onClick={() => setActiveView("tasks")}
+              type="button"
+            >
+              <span className="overview-card-index">02</span>
+              <strong>Tasks</strong>
+              <p>Inspect execution, run, cancel and recover.</p>
+              <span className="overview-card-link">Open tasks →</span>
+            </button>
+            <button
+              className="overview-card"
+              onClick={() => setActiveView("channels")}
+              type="button"
+            >
+              <span className="overview-card-index">03</span>
+              <strong>Channels</strong>
+              <p>Understand what information flows and where.</p>
+              <span className="overview-card-link">Open channels →</span>
+            </button>
+            <button
+              className="overview-card"
+              onClick={() => setActiveView("artifacts")}
+              type="button"
+            >
+              <span className="overview-card-index">04</span>
+              <strong>Artifacts</strong>
+              <p>Track durable output references from Tasks.</p>
+              <span className="overview-card-link">Open artifacts →</span>
+            </button>
+          </div>
+
+          <div className="workspace-grid two-up">
+            <article className="surface-card">
+              <div className="surface-card-header">
+                <div>
+                  <span className="surface-eyebrow">Runtime</span>
+                  <h3>Local daemon</h3>
+                </div>
+                <span className={healthReady ? "status-pill success" : "status-pill neutral"}>
+                  {healthReady ? "Ready" : "Checking"}
+                </span>
+              </div>
+              <div className="metric-row">
+                <span>Authority</span>
+                <strong>Runtime Core</strong>
+              </div>
+              <div className="metric-row">
+                <span>Schema</span>
+                <strong>
+                  {health && typeof health === "object" && "schema_version" in health
+                    ? String((health as { schema_version?: unknown }).schema_version ?? "—")
+                    : "—"}
+                </strong>
+              </div>
+            </article>
+
+            <article className="surface-card principle-card">
+              <span className="surface-eyebrow">Operating principle</span>
+              <blockquote>
+                User manages goals. Runtime manages agents. Protocol detail is
+                drill-down, not onboarding.
+              </blockquote>
+              <p>
+                The center workspace shows the product model; the right inspector
+                keeps the rigorous runtime visible without making it the product.
+              </p>
+            </article>
+          </div>
+        </div>
+      ) : null}
+
+      {activeView === "goals" ? (
+        <div className="workspace-stack">
+          <div className="workspace-heading">
+            <div>
+              <p className="workspace-kicker">Intent</p>
+              <h2>Goals</h2>
+              <p>Describe what should happen and how success will be recognized.</p>
+            </div>
+          </div>
+
+          <div className="workspace-grid two-up">
+            <article className="surface-card">
+              <div className="surface-card-header">
+                <div>
+                  <span className="surface-eyebrow">New Goal</span>
+                  <h3>Create intent</h3>
+                </div>
+              </div>
+              <form className="stacked-form" onSubmit={createGoal}>
+                <label>
+                  <span>Goal title</span>
+                  <input
+                    aria-label="Goal title"
+                    value={goalTitle}
+                    onChange={(event) => setGoalTitle(event.target.value)}
+                    placeholder="What should happen?"
+                  />
+                </label>
+                <label>
+                  <span>Acceptance criteria</span>
+                  <input
+                    aria-label="Goal acceptance criteria"
+                    value={goalAcceptanceCriteria}
+                    onChange={(event) => setGoalAcceptanceCriteria(event.target.value)}
+                    placeholder="How will success be recognized?"
+                  />
+                </label>
+                <button type="submit">Create Goal</button>
+              </form>
+            </article>
+
+            <article className="surface-card">
+              <div className="surface-card-header">
+                <div>
+                  <span className="surface-eyebrow">Lookup</span>
+                  <h3>Open existing Goal</h3>
+                </div>
+              </div>
+              <form className="inline-form" onSubmit={inspectGoal}>
+                <input
+                  aria-label="Goal id"
+                  value={goalId}
+                  onChange={(event) => setGoalId(event.target.value)}
+                  placeholder="goal_..."
+                />
+                <button type="submit">Open</button>
+              </form>
+              <p className="surface-help">
+                Raw IDs stay secondary; once loaded, the Goal reads like a product object.
+              </p>
+            </article>
+          </div>
+
+          {goalError ? <div className="error-banner">{goalError}</div> : null}
+
+          {goal ? (
+            <article className="entity-sheet">
+              <div className="entity-sheet-header">
+                <div>
+                  <span className="surface-eyebrow">Selected Goal</span>
+                  <h3>{goal.title}</h3>
+                  <p>{goal.acceptance_criteria}</p>
+                </div>
+                <code className="entity-id">{goal.goal_id}</code>
+              </div>
+
+              <div className="entity-section">
+                <div className="section-heading">
+                  <div>
+                    <span className="surface-eyebrow">Execution</span>
+                    <h4>Bound Tasks</h4>
+                  </div>
+                  <span className="count-badge">{goalTasks.length}</span>
+                </div>
+                {goalTasks.length ? (
+                  <ul className="entity-list">
+                    {goalTasks.map((item) => (
+                      <li key={item.task_id}>
+                        <div>
+                          <strong>{item.title}</strong>
+                          <code>{item.task_id}</code>
+                        </div>
+                        <span className={`status-pill state-${item.state}`}>
+                          {item.state}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="empty-state compact">
+                    <strong>No Tasks yet</strong>
+                    <span>This Goal has intent but no bound execution units.</span>
+                  </div>
+                )}
+              </div>
+            </article>
+          ) : (
+            <div className="empty-state">
+              <span className="empty-state-mark">G</span>
+              <strong>No Goal selected</strong>
+              <p>Create a Goal or open one by id to see its intent and Tasks.</p>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {activeView === "tasks" ? (
+        <div className="workspace-stack">
+          <div className="workspace-heading">
+            <div>
+              <p className="workspace-kicker">Execution</p>
+              <h2>Tasks</h2>
+              <p>One authoritative execution unit with explicit lifecycle and recovery.</p>
+            </div>
+          </div>
+
+          <article className="surface-card compact-card">
+            <form className="lookup-bar" onSubmit={lookupTask}>
+              <div>
+                <span className="surface-eyebrow">Task lookup</span>
+                <input
+                  aria-label="Task id"
+                  value={taskId}
+                  onChange={(event) => setTaskId(event.target.value)}
+                  placeholder="task_..."
+                />
+              </div>
+              <button type="submit">Inspect Task</button>
+            </form>
+          </article>
+
+          {taskError ? <div className="error-banner">{taskError}</div> : null}
+          {taskActionMessage ? (
+            <div className="info-banner">{taskActionMessage}</div>
+          ) : null}
+
+          {task ? (
+            <article className="entity-sheet task-sheet">
+              <div className="entity-sheet-header">
+                <div>
+                  <span className="surface-eyebrow">Selected Task</span>
+                  <h3>{task.title}</h3>
+                  <div className="entity-meta">
+                    <code>{task.task_id}</code>
+                    {task.goal_id ? <span>Goal {task.goal_id}</span> : <span>Unbound Goal</span>}
+                  </div>
+                </div>
+                <span className={`status-pill large state-${task.state}`}>
+                  {task.state}
+                </span>
+              </div>
+
+              <div className="task-action-row">
+                <button type="button" onClick={() => void runTask()}>
+                  Run Task
+                </button>
+                <button
+                  className="button-secondary"
+                  type="button"
+                  onClick={() => void cancelTask()}
+                >
+                  Cancel
+                </button>
+              </div>
+
+              {(task.state === "running" || task.state === "cancelling") &&
+              task.incarnation_id ? (
+                <form className="recovery-card" onSubmit={reconcileTask}>
+                  <div>
+                    <span className="surface-eyebrow">Recovery boundary</span>
+                    <h4>Recover stranded execution</h4>
+                    <p>
+                      Only use after independently proving the external effect is
+                      quiescent. Recovery never fabricates success.
+                    </p>
+                  </div>
+                  <label>
+                    <span>Recovery evidence</span>
+                    <input
+                      aria-label="Reconciliation reason"
+                      value={reconcileReason}
+                      onChange={(event) => setReconcileReason(event.target.value)}
+                      placeholder="Why is the external effect known to be stopped?"
+                    />
+                  </label>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={reconcileConfirmed}
+                      onChange={(event) => setReconcileConfirmed(event.target.checked)}
+                    />
+                    <span>I verified the external effect can no longer mutate the resource.</span>
+                  </label>
+                  <button
+                    className="button-danger"
+                    type="submit"
+                    disabled={!reconcileConfirmed || !reconcileReason.trim()}
+                  >
+                    Reconcile Task
+                  </button>
+                </form>
+              ) : null}
+
+              <div className="workspace-grid three-up task-facts">
+                <div className="fact-card">
+                  <span>Agent</span>
+                  <code>{task.agent_id}</code>
+                </div>
+                <div className="fact-card">
+                  <span>Incarnation</span>
+                  <code>{task.incarnation_id ?? "not running"}</code>
+                </div>
+                <div className="fact-card">
+                  <span>Evidence</span>
+                  <code>{task.evidence_observation_id ?? "none"}</code>
+                </div>
+              </div>
+            </article>
+          ) : (
+            <div className="empty-state">
+              <span className="empty-state-mark">T</span>
+              <strong>No Task selected</strong>
+              <p>Load a Task to inspect lifecycle, execution and recovery controls.</p>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {activeView === "artifacts" ? (
+        <div className="workspace-stack">
+          <div className="workspace-heading">
+            <div>
+              <p className="workspace-kicker">Durable outputs</p>
+              <h2>Artifacts</h2>
+              <p>
+                Register output references without turning the browser into a file
+                store or a completion authority.
+              </p>
+            </div>
+          </div>
+
+          <div className="workspace-grid two-up">
+            <article className="surface-card">
+              <div className="surface-card-header">
+                <div>
+                  <span className="surface-eyebrow">Register</span>
+                  <h3>New Artifact reference</h3>
+                </div>
+              </div>
+              <form className="stacked-form" onSubmit={createArtifact}>
+                <label>
+                  <span>Task id</span>
+                  <input
+                    aria-label="Artifact task id"
+                    value={artifactTaskId}
+                    onChange={(event) => setArtifactTaskId(event.target.value)}
+                    placeholder="task_..."
+                  />
+                </label>
+                <div className="form-row">
+                  <label>
+                    <span>Name</span>
+                    <input
+                      aria-label="Artifact name"
+                      value={artifactName}
+                      onChange={(event) => setArtifactName(event.target.value)}
+                      placeholder="report.md"
+                    />
+                  </label>
+                  <label>
+                    <span>Kind</span>
+                    <input
+                      aria-label="Artifact kind"
+                      value={artifactKind}
+                      onChange={(event) => setArtifactKind(event.target.value)}
+                      placeholder="file"
+                    />
+                  </label>
+                </div>
+                <label>
+                  <span>Locator</span>
+                  <input
+                    aria-label="Artifact locator"
+                    value={artifactLocator}
+                    onChange={(event) => setArtifactLocator(event.target.value)}
+                    placeholder="E:/worktree/report.md"
+                  />
+                </label>
+                <button type="submit">Register Artifact</button>
+              </form>
+            </article>
+
+            <article className="surface-card">
+              <div className="surface-card-header">
+                <div>
+                  <span className="surface-eyebrow">Lookup</span>
+                  <h3>Inspect references</h3>
+                </div>
+              </div>
+              <form className="stacked-form" onSubmit={inspectArtifact}>
+                <label>
+                  <span>Artifact id</span>
+                  <input
+                    aria-label="Artifact id"
+                    value={artifactId}
+                    onChange={(event) => setArtifactId(event.target.value)}
+                    placeholder="artifact_..."
+                  />
+                </label>
+                <button type="submit">Open Artifact</button>
+              </form>
+              <form className="stacked-form separated-form" onSubmit={inspectTaskArtifacts}>
+                <label>
+                  <span>Task Artifact projection</span>
+                  <input
+                    aria-label="Artifact task lookup"
+                    value={artifactTaskId}
+                    onChange={(event) => setArtifactTaskId(event.target.value)}
+                    placeholder="task_..."
+                  />
+                </label>
+                <button className="button-secondary" type="submit">
+                  Load Task Artifacts
+                </button>
+              </form>
+            </article>
+          </div>
+
+          {artifactError ? <div className="error-banner">{artifactError}</div> : null}
+
+          {artifact ? (
+            <article className="entity-sheet">
+              <div className="entity-sheet-header">
+                <div>
+                  <span className="surface-eyebrow">{artifact.kind}</span>
+                  <h3>{artifact.name}</h3>
+                  <p className="artifact-locator">{artifact.locator}</p>
+                </div>
+                <code className="entity-id">{artifact.artifact_id}</code>
+              </div>
+              <div className="metric-row">
+                <span>Owning Task</span>
+                <code>{artifact.task_id}</code>
+              </div>
+            </article>
+          ) : null}
+
+          <article className="surface-card">
+            <div className="section-heading">
+              <div>
+                <span className="surface-eyebrow">Task projection</span>
+                <h3>Artifact references</h3>
+              </div>
+              <span className="count-badge">{taskArtifacts.length}</span>
+            </div>
             {taskArtifacts.length ? (
-              <ul className="plain-list">
+              <ul className="entity-list">
                 {taskArtifacts.map((item) => (
                   <li key={item.artifact_id}>
-                    <span>
-                      <code>{item.artifact_id}</code>
-                      <small>
-                        {item.name} · {item.kind}
-                      </small>
-                    </span>
-                    <code>{item.locator}</code>
+                    <div>
+                      <strong>{item.name}</strong>
+                      <code>{item.locator}</code>
+                    </div>
+                    <span className="status-pill neutral">{item.kind}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="hint">No Artifact references loaded for this Task.</p>
+              <div className="empty-state compact">
+                <strong>No Artifact references loaded</strong>
+                <span>Load a Task projection to inspect durable outputs.</span>
+              </div>
             )}
-          </div>
+          </article>
         </div>
-      </section>
+      ) : null}
 
-      <section>
-        <h2>Topic / Channel</h2>
-        <p className="hint">
-          Controls call Runtime Core commands directly; the browser stores no
-          delivery truth.
-        </p>
-
-        <h3>Create topic</h3>
-        <form className="form-grid" onSubmit={createTopic}>
-          <input
-            aria-label="Topic name"
-            value={topicName}
-            onChange={(event) => setTopicName(event.target.value)}
-            placeholder="review.verdict"
-          />
-          <input
-            aria-label="Payload schema"
-            value={payloadSchema}
-            onChange={(event) => setPayloadSchema(event.target.value)}
-            placeholder="review.verdict/v1"
-          />
-          <select
-            aria-label="Reliability"
-            value={reliability}
-            onChange={(event) =>
-              setReliability(event.target.value as ChannelReliability)
-            }
-          >
-            <option value="reliable">reliable</option>
-            <option value="best_effort">best_effort</option>
-          </select>
-          <select
-            aria-label="Durability"
-            value={durability}
-            onChange={(event) =>
-              setDurability(event.target.value as ChannelDurability)
-            }
-          >
-            <option value="retained">retained</option>
-            <option value="volatile">volatile</option>
-          </select>
-          <select
-            aria-label="History"
-            value={history}
-            onChange={(event) =>
-              setHistory(event.target.value as ChannelHistory)
-            }
-          >
-            <option value="keep_all">keep_all</option>
-            <option value="keep_last">keep_last</option>
-          </select>
-          <input
-            aria-label="History depth"
-            inputMode="numeric"
-            value={depth}
-            onChange={(event) => setDepth(event.target.value)}
-            placeholder="10"
-          />
-          <button type="submit">Create topic</button>
-        </form>
-
-        <h3>Inspect topic</h3>
-        <form onSubmit={inspectTopic}>
-          <input
-            aria-label="Topic id"
-            value={topicId}
-            onChange={(event) => setTopicId(event.target.value)}
-            placeholder="topic_..."
-          />
-          <button type="submit">Load topic</button>
-        </form>
-
-        <div className="two-column">
-          <div>
-            <h3>Subscribe</h3>
-            <form onSubmit={subscribeTopic}>
-              <input
-                aria-label="Subscriber agent id"
-                value={subscriberAgentId}
-                onChange={(event) => setSubscriberAgentId(event.target.value)}
-                placeholder="agent_..."
-              />
-              <button type="submit">Subscribe</button>
-            </form>
+      {activeView === "channels" ? (
+        <div className="workspace-stack">
+          <div className="workspace-heading">
+            <div>
+              <p className="workspace-kicker">Messaging</p>
+              <h2>Channels</h2>
+              <p>Topics make information flow inspectable without becoming lifecycle truth.</p>
+            </div>
           </div>
-          <div>
-            <h3>Publish</h3>
-            <form onSubmit={publishTopic}>
-              <input
-                aria-label="Publish JSON"
-                value={publishPayload}
-                onChange={(event) => setPublishPayload(event.target.value)}
-                placeholder='{"value":1}'
-              />
-              <button type="submit">Publish</button>
-            </form>
+
+          <div className="workspace-grid two-up">
+            <article className="surface-card">
+              <div className="surface-card-header">
+                <div>
+                  <span className="surface-eyebrow">Topic</span>
+                  <h3>Create Channel</h3>
+                </div>
+              </div>
+              <form className="stacked-form" onSubmit={createTopic}>
+                <label>
+                  <span>Name</span>
+                  <input
+                    aria-label="Topic name"
+                    value={topicName}
+                    onChange={(event) => setTopicName(event.target.value)}
+                    placeholder="review.verdict"
+                  />
+                </label>
+                <label>
+                  <span>Payload schema</span>
+                  <input
+                    aria-label="Payload schema"
+                    value={payloadSchema}
+                    onChange={(event) => setPayloadSchema(event.target.value)}
+                    placeholder="review.verdict/v1"
+                  />
+                </label>
+                <div className="form-row">
+                  <label>
+                    <span>Reliability</span>
+                    <select
+                      aria-label="Reliability"
+                      value={reliability}
+                      onChange={(event) =>
+                        setReliability(event.target.value as ChannelReliability)
+                      }
+                    >
+                      <option value="reliable">reliable</option>
+                      <option value="best_effort">best_effort</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Durability</span>
+                    <select
+                      aria-label="Durability"
+                      value={durability}
+                      onChange={(event) =>
+                        setDurability(event.target.value as ChannelDurability)
+                      }
+                    >
+                      <option value="retained">retained</option>
+                      <option value="volatile">volatile</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="form-row">
+                  <label>
+                    <span>History</span>
+                    <select
+                      aria-label="History"
+                      value={history}
+                      onChange={(event) =>
+                        setHistory(event.target.value as ChannelHistory)
+                      }
+                    >
+                      <option value="keep_all">keep_all</option>
+                      <option value="keep_last">keep_last</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Depth</span>
+                    <input
+                      aria-label="History depth"
+                      inputMode="numeric"
+                      value={depth}
+                      onChange={(event) => setDepth(event.target.value)}
+                      placeholder="10"
+                    />
+                  </label>
+                </div>
+                <button type="submit">Create Channel</button>
+              </form>
+            </article>
+
+            <article className="surface-card">
+              <div className="surface-card-header">
+                <div>
+                  <span className="surface-eyebrow">Existing Topic</span>
+                  <h3>Open Channel</h3>
+                </div>
+              </div>
+              <form className="inline-form" onSubmit={inspectTopic}>
+                <input
+                  aria-label="Topic id"
+                  value={topicId}
+                  onChange={(event) => setTopicId(event.target.value)}
+                  placeholder="topic_..."
+                />
+                <button type="submit">Open</button>
+              </form>
+
+              <div className="split-actions">
+                <form className="stacked-form" onSubmit={subscribeTopic}>
+                  <label>
+                    <span>Subscriber Agent</span>
+                    <input
+                      aria-label="Subscriber agent id"
+                      value={subscriberAgentId}
+                      onChange={(event) => setSubscriberAgentId(event.target.value)}
+                      placeholder="agent_..."
+                    />
+                  </label>
+                  <button className="button-secondary" type="submit">
+                    Subscribe
+                  </button>
+                </form>
+                <form className="stacked-form" onSubmit={publishTopic}>
+                  <label>
+                    <span>Publish payload</span>
+                    <input
+                      aria-label="Publish JSON"
+                      value={publishPayload}
+                      onChange={(event) => setPublishPayload(event.target.value)}
+                      placeholder='{"value":1}'
+                    />
+                  </label>
+                  <button type="submit">Publish</button>
+                </form>
+              </div>
+            </article>
           </div>
+
+          {topicError ? <div className="error-banner">{topicError}</div> : null}
+
+          {topic ? (
+            <article className="entity-sheet">
+              <div className="entity-sheet-header">
+                <div>
+                  <span className="surface-eyebrow">Selected Channel</span>
+                  <h3>{topic.name}</h3>
+                  <code>{topic.topic_id}</code>
+                </div>
+                <span className="status-pill neutral">{topic.policy.reliability}</span>
+              </div>
+              <div className="workspace-grid three-up">
+                <div className="fact-card">
+                  <span>Durability</span>
+                  <strong>{topic.policy.durability}</strong>
+                </div>
+                <div className="fact-card">
+                  <span>History</span>
+                  <strong>{topic.policy.history}</strong>
+                </div>
+                <div className="fact-card">
+                  <span>Deadline</span>
+                  <strong>{deadline?.missed ? "missed" : "healthy"}</strong>
+                </div>
+              </div>
+
+              <div className="workspace-grid two-up entity-section">
+                <div>
+                  <div className="section-heading">
+                    <div>
+                      <span className="surface-eyebrow">Routing</span>
+                      <h4>Subscriptions</h4>
+                    </div>
+                    <span className="count-badge">{subscriptions.length}</span>
+                  </div>
+                  {subscriptions.length ? (
+                    <ul className="entity-list">
+                      {subscriptions.map((subscription) => (
+                        <li key={subscription.subscription_id}>
+                          <code>{subscription.subscriber_agent_id}</code>
+                          <button
+                            className="text-button danger-text"
+                            type="button"
+                            onClick={() =>
+                              void unsubscribeTopic(subscription.subscription_id)
+                            }
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="surface-help">No active subscribers.</p>
+                  )}
+                </div>
+                <div>
+                  <div className="section-heading">
+                    <div>
+                      <span className="surface-eyebrow">Retention</span>
+                      <h4>Messages</h4>
+                    </div>
+                    <span className="count-badge">{retained.length}</span>
+                  </div>
+                  <p className="surface-help">
+                    Retained payloads and exact policy metadata remain visible in
+                    the inspector.
+                  </p>
+                </div>
+              </div>
+            </article>
+          ) : null}
+
+          <article className="surface-card">
+            <div className="surface-card-header">
+              <div>
+                <span className="surface-eyebrow">Reliable delivery</span>
+                <h3>Pending deliveries</h3>
+              </div>
+              <span className="count-badge">{pendingDeliveries.length}</span>
+            </div>
+            <form className="inline-form" onSubmit={loadPending}>
+              <input
+                aria-label="Pending delivery agent id"
+                value={pendingAgentId}
+                onChange={(event) => setPendingAgentId(event.target.value)}
+                placeholder="Subscriber agent id"
+              />
+              <button className="button-secondary" type="submit">
+                Load
+              </button>
+            </form>
+            {deliveryError ? <div className="error-banner">{deliveryError}</div> : null}
+            {pendingDeliveries.length ? (
+              <ul className="entity-list">
+                {pendingDeliveries.map((delivery) => (
+                  <li key={delivery.delivery_id}>
+                    <div>
+                      <code>{delivery.delivery_id}</code>
+                      <small>message {delivery.message_id}</small>
+                    </div>
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={() => void acknowledgeDelivery(delivery.delivery_id)}
+                    >
+                      Acknowledge
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="surface-help">No pending deliveries loaded.</p>
+            )}
+          </article>
         </div>
+      ) : null}
 
-        {topicError ? <p className="error">{topicError}</p> : null}
-        {topicMutation ? (
-          <div className="result-block">
-            <h3>Last command receipt</h3>
-            <JsonBlock value={topicMutation} />
-          </div>
-        ) : null}
-
-        {topic ? (
-          <div className="topic-results">
+      {activeView === "events" ? (
+        <div className="workspace-stack">
+          <div className="workspace-heading">
             <div>
-              <h3>Topic</h3>
-              <JsonBlock value={topic} />
-            </div>
-            <div>
-              <h3>Deadline</h3>
-              <JsonBlock value={deadline} />
-            </div>
-            <div>
-              <h3>Retained messages</h3>
-              <JsonBlock value={retained} />
-            </div>
-            <div>
-              <h3>Subscriptions</h3>
-              {subscriptions.length ? (
-                <ul className="plain-list">
-                  {subscriptions.map((subscription) => (
-                    <li key={subscription.subscription_id}>
-                      <code>{subscription.subscriber_agent_id}</code>
-                      <button
-                        className="secondary"
-                        type="button"
-                        onClick={() =>
-                          void unsubscribeTopic(subscription.subscription_id)
-                        }
-                      >
-                        Unsubscribe
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="hint">No active subscriptions.</p>
-              )}
+              <p className="workspace-kicker">Diagnostics</p>
+              <h2>Event history</h2>
+              <p>
+                The ledger explains why authoritative runtime transitions happened.
+              </p>
             </div>
           </div>
-        ) : null}
-      </section>
 
-      <section>
-        <h2>Pending Topic deliveries</h2>
-        <form onSubmit={loadPending}>
-          <input
-            aria-label="Pending delivery agent id"
-            value={pendingAgentId}
-            onChange={(event) => setPendingAgentId(event.target.value)}
-            placeholder="agent_..."
-          />
-          <button type="submit">Load pending</button>
-        </form>
-        {deliveryError ? <p className="error">{deliveryError}</p> : null}
-        {pendingDeliveries.length ? (
-          <ul className="plain-list">
-            {pendingDeliveries.map((delivery) => (
-              <li key={delivery.delivery_id}>
-                <span>
-                  <code>{delivery.delivery_id}</code>
-                  <small>message {delivery.message_id}</small>
-                </span>
-                <button
-                  className="secondary"
-                  type="button"
-                  onClick={() => void acknowledgeDelivery(delivery.delivery_id)}
-                >
-                  Acknowledge
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="hint">No pending deliveries loaded.</p>
-        )}
-      </section>
+          <article className="surface-card compact-card">
+            <form className="lookup-bar" onSubmit={loadEvents}>
+              <div>
+                <span className="surface-eyebrow">Aggregate filter</span>
+                <input
+                  aria-label="Aggregate id"
+                  value={aggregateId}
+                  onChange={(event) => setAggregateId(event.target.value)}
+                  placeholder="Optional aggregate id"
+                />
+              </div>
+              <button type="submit">Load Events</button>
+            </form>
+          </article>
 
-      <section>
-        <h2>Event history</h2>
-        <form onSubmit={loadEvents}>
-          <input
-            aria-label="Aggregate id"
-            value={aggregateId}
-            onChange={(event) => setAggregateId(event.target.value)}
-            placeholder="Optional aggregate id"
-          />
-          <button type="submit">Load events</button>
-        </form>
-        {eventsError ? <p className="error">{eventsError}</p> : null}
-        <JsonBlock value={events} />
-      </section>
-    </main>
+          {eventsError ? <div className="error-banner">{eventsError}</div> : null}
+
+          {events.length ? (
+            <ol className="event-timeline">
+              {events.map((event) => (
+                <li key={event.event_id}>
+                  <span className="event-dot" />
+                  <div className="event-card">
+                    <div className="event-card-header">
+                      <strong>{event.event_type}</strong>
+                      <time>{new Date(event.occurred_at).toLocaleString()}</time>
+                    </div>
+                    <div className="event-meta">
+                      <code>{event.aggregate_type}</code>
+                      <code>{event.aggregate_id}</code>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="empty-state">
+              <span className="empty-state-mark">E</span>
+              <strong>No events loaded</strong>
+              <p>Load the ledger globally or filter it to one aggregate.</p>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </MissionShell>
   );
 }
