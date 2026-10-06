@@ -222,8 +222,8 @@ Keep Runtime Core as the only durable authority. FastAPI owns only one process-l
 ### Task 8.1 — FastAPI Supervisor run/cancel routes ✅
 FastAPI now owns one process-local Supervisor plus one Codex adapter for the daemon lifespan, while Runtime Core remains the only durable authority. `/tasks/{task_id}/run` and `/tasks/{task_id}/cancel` delegate exclusively to Supervisor and then return a freshly read Task projection. Tests may inject a FakeAgentAdapter, proving the route boundary without bypassing the Supervisor contract. Direct Runtime Core start/succeed/fail/cancel-confirm evidence routes remain absent.
 
-### Task 8.2 — Regenerate typed runtime client
-Regenerate the OpenAPI-derived TypeScript client after the execution routes are added; preserve schema freshness/typecheck gates.
+### Task 8.2 — Regenerate typed runtime client ✅
+The OpenAPI snapshot and generated TypeScript schema now include the Supervisor-owned `/tasks/{task_id}/run` and `/tasks/{task_id}/cancel` routes. SHA-256 freshness checks, strict TypeScript typecheck and the full Python suite are green.
 
 ### Task 8.3 — Runtime Inspector Run / Cancel controls
 For an already-created Task, add minimal Run and Cancel controls beside the authoritative Task projection. The UI must refresh the Task from the API after mutations and must not maintain its own execution state machine.
