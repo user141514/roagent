@@ -716,7 +716,7 @@ This slice closes the first beginner-facing execution-preparation flow:
 Goal + Task instruction + local workspace becomes one durable runnable PENDING
 Task without requiring the user to manually create Agent/Resource/Claim state.
 
-### Task 15.1 — Pending Task abandonment
+### Task 15.1 — Pending Task abandonment ✅
 
 Add an explicit Runtime Core `PENDING -> CANCELLED` abandon path for work that
 has never accepted an execution incarnation.

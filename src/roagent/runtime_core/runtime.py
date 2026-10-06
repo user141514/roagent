@@ -1269,6 +1269,94 @@ class RuntimeCore:
             effect=effect,
         )
 
+    def abandon_pending_task(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+    ) -> CommandReceipt:
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task_row = connection.execute(
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(task_id)
+
+            state = TaskState(task_row["state"])
+            if state is not TaskState.PENDING:
+                raise InvalidTransitionError(
+                    f"cannot abandon {task_id}: task state is {state.value}"
+                )
+            if task_row["incarnation_id"] is not None:
+                raise RuntimeInvariantError(
+                    f"pending task {task_id} unexpectedly has an execution incarnation"
+                )
+
+            active_lease = connection.execute(
+                "SELECT lease_id FROM liveliness_leases "
+                "WHERE task_id = ? AND released_at IS NULL LIMIT 1",
+                (task_id,),
+            ).fetchone()
+            if active_lease is not None:
+                raise RuntimeInvariantError(
+                    f"pending task {task_id} has active liveliness lease "
+                    f"{active_lease['lease_id']}"
+                )
+
+            now = _utc_now()
+            connection.execute(
+                "UPDATE tasks SET state = ?, updated_at = ? WHERE task_id = ?",
+                (TaskState.CANCELLED.value, now, task_id),
+            )
+
+            active_claims = connection.execute(
+                "SELECT claim_id, resource_id FROM resource_claims "
+                "WHERE owner_task_id = ? AND released_at IS NULL ORDER BY acquired_at",
+                (task_id,),
+            ).fetchall()
+            for claim in active_claims:
+                connection.execute(
+                    "UPDATE resource_claims SET released_at = ? WHERE claim_id = ?",
+                    (now, claim["claim_id"]),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="resource.claim.released",
+                    aggregate_type="resource",
+                    aggregate_id=claim["resource_id"],
+                    payload={
+                        "claim_id": claim["claim_id"],
+                        "owner_task_id": task_id,
+                    },
+                )
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.cancelled",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "from": state.value,
+                    "to": TaskState.CANCELLED.value,
+                    "reason": "abandoned_before_execution",
+                },
+            )
+            return {
+                "task_id": task_id,
+                "state": TaskState.CANCELLED.value,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.abandon.pending",
+            target_id=task_id,
+            payload={},
+            effect=effect,
+        )
+
     def request_task_cancellation(
         self,
         *,
