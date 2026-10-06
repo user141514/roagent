@@ -228,5 +228,9 @@ The OpenAPI snapshot and generated TypeScript schema now include the Supervisor-
 ### Task 8.3 — Runtime Inspector Run / Cancel controls ✅
 The existing Task inspector now exposes Run and Cancel buttons backed only by the generated Supervisor routes. Each operation replaces the displayed state with the returned authoritative TaskView; the browser owns no execution state machine. Cancel remains available while a Run request is in flight, and provider/runtime legality is enforced by the backend. Strict TypeScript typecheck, production build, Python tests and ruff are green.
 
-### Task 8.4 — Bounded real operator-path smoke
-Use a disposable worktree and the production daemon/operator route to run one bounded real Codex Task end-to-end, verify authoritative Task/resource/lease/result state, and verify restart reconstruction. Keep distributed transport, workflow/session abstractions and additional providers deferred.
+### Task 8.4 — Bounded real operator-path smoke ✅
+A production `roagent serve` daemon drove one real Codex Task through `POST /tasks/{task_id}/run` in an Orca-created disposable worktree. Codex created only the requested marker file, Runtime Core committed `succeeded` plus `adapter.result` evidence, released the worktree ResourceClaim and liveliness lease, and a fresh daemon process reconstructed the same terminal Task/result/evidence from the same SQLite database. Evidence is recorded in `audits/OPERATOR_PATH_SMOKE.md`. Distributed transport, workflow/session abstractions and additional providers remain deferred.
+
+## Checkpoint E — V1 final acceptance audit
+
+Run one independent code/architecture audit and one independent plan-drift audit across the complete V1 through Phase 8. V1 is complete only if both return PASS / ON_PLAN and the full executable suite remains green.

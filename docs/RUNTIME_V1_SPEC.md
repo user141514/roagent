@@ -409,6 +409,21 @@ Acceptance criteria:
 
 Use pytest; use Hypothesis where state-machine coverage adds value.
 
+## Local operator execution boundary
+
+The production FastAPI daemon owns one process-local `RuntimeCore`, one `Supervisor`, and one `CodexExecAdapter` for the daemon lifespan.
+
+Rules:
+- Runtime Core remains the only durable lifecycle/resource/evidence authority,
+- `POST /tasks/{task_id}/run` delegates only to `Supervisor.run_task`,
+- `POST /tasks/{task_id}/cancel` delegates only to `Supervisor.cancel_task`,
+- both routes reuse the same process-local adapter registry so cancellation can target the exact subprocess started by the daemon,
+- API responses are fresh Runtime Core Task projections after Supervisor returns,
+- direct Runtime Core execution/evidence mutation routes (`start`, `succeed`, `fail`, `cancel-confirm`) are not exposed,
+- restarting the daemon may lose provider-local process handles, but it does not lose or redefine durable Task/resource/lease/evidence state.
+
+The browser and generated TypeScript client call these routes but own no execution state machine.
+
 ## Still-deferred V1 scope
 
 Checkpoint B and Checkpoint C admitted the thin FastAPI adapter, the read-only browser inspector, and one real Codex provider adapter. The following remain deferred until evidence or a later explicit plan requires them:
