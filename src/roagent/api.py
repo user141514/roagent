@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .runtime_core.errors import (
     AgentNotFoundError,
+    GoalNotFoundError,
     LeaseNotFoundError,
     ObservationNotFoundError,
     ResourceNotFoundError,
@@ -32,6 +33,7 @@ from .runtime_core.models import (
     ChannelReliability,
     CommandReceipt,
     Event,
+    Goal,
     LivelinessLease,
     Topic,
     TopicDelivery,
@@ -52,9 +54,15 @@ class AgentCreateRequest(CommandRequest):
     name: str
 
 
+class GoalCreateRequest(CommandRequest):
+    title: str
+    acceptance_criteria: str
+
+
 class TaskCreateRequest(CommandRequest):
     agent_id: str
     title: str
+    goal_id: str | None = None
 
 
 class TaskReconcileRequest(CommandRequest):
@@ -104,11 +112,21 @@ class CommandReceiptView(BaseModel):
     result: dict[str, Any]
 
 
+class GoalView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    goal_id: str
+    title: str
+    acceptance_criteria: str
+    created_at: str
+
+
 class TaskView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     task_id: str
     agent_id: str
+    goal_id: str | None
     title: str
     state: str
     incarnation_id: str | None
@@ -207,6 +225,7 @@ class HealthView(BaseModel):
 
 _NOT_FOUND = (
     AgentNotFoundError,
+    GoalNotFoundError,
     TaskNotFoundError,
     ResourceNotFoundError,
     LeaseNotFoundError,
@@ -228,6 +247,10 @@ def _runtime(request: Request) -> RuntimeCore:
 
 def _receipt(value: CommandReceipt) -> CommandReceiptView:
     return CommandReceiptView.model_validate(value)
+
+
+def _goal(value: Goal) -> GoalView:
+    return GoalView.model_validate(value)
 
 
 def _task(value: ActionTask) -> TaskView:
@@ -341,6 +364,31 @@ def create_app(
             )
         )
 
+    @app.post("/goals", response_model=CommandReceiptView)
+    async def create_goal(
+        body: GoalCreateRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        return _receipt(
+            _runtime(request).create_goal(
+                command_id=_command_id(body.command_id),
+                title=body.title,
+                acceptance_criteria=body.acceptance_criteria,
+            )
+        )
+
+    @app.get("/goals", response_model=list[GoalView])
+    async def list_goals(request: Request) -> list[GoalView]:
+        return [_goal(item) for item in _runtime(request).list_goals()]
+
+    @app.get("/goals/{goal_id}", response_model=GoalView)
+    async def get_goal(goal_id: str, request: Request) -> GoalView:
+        return _goal(_runtime(request).get_goal(goal_id))
+
+    @app.get("/goals/{goal_id}/tasks", response_model=list[TaskView])
+    async def list_goal_tasks(goal_id: str, request: Request) -> list[TaskView]:
+        return [_task(item) for item in _runtime(request).list_goal_tasks(goal_id)]
+
     @app.post("/tasks", response_model=CommandReceiptView)
     async def create_task(
         body: TaskCreateRequest,
@@ -351,6 +399,7 @@ def create_app(
                 command_id=_command_id(body.command_id),
                 agent_id=body.agent_id,
                 title=body.title,
+                goal_id=body.goal_id,
             )
         )
 

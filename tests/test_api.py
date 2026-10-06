@@ -100,6 +100,59 @@ def test_fastapi_adapter_maps_runtime_errors_without_exposing_internal_db(tmp_pa
         assert conflict.json()["detail"]["code"] == "CommandConflictError"
 
 
+def test_fastapi_goal_operator_flow_uses_runtime_core_semantics(tmp_path):
+    app = create_app(tmp_path / "runtime.sqlite3")
+    with TestClient(app) as client:
+        created = client.post(
+            "/goals",
+            json={
+                "title": "  Ship Goal support  ",
+                "acceptance_criteria": "  Tasks can belong to user intent.  ",
+                "command_id": "api-goal-create",
+            },
+        )
+        assert created.status_code == 200
+        goal_id = created.json()["result"]["goal_id"]
+        assert created.json()["result"]["title"] == "Ship Goal support"
+
+        goals = client.get("/goals")
+        assert goals.status_code == 200
+        assert [goal["goal_id"] for goal in goals.json()] == [goal_id]
+
+        shown = client.get(f"/goals/{goal_id}")
+        assert shown.status_code == 200
+        assert shown.json()["acceptance_criteria"] == "Tasks can belong to user intent."
+
+        agent_id = client.post("/agents", json={"name": "worker"}).json()["result"]["agent_id"]
+        client.post(f"/agents/{agent_id}/configure", json={})
+        client.post(f"/agents/{agent_id}/activate", json={})
+
+        task = client.post(
+            "/tasks",
+            json={
+                "agent_id": agent_id,
+                "goal_id": goal_id,
+                "title": "goal-bound task",
+                "command_id": "api-goal-task",
+            },
+        )
+        assert task.status_code == 200
+        task_id = task.json()["result"]["task_id"]
+        assert task.json()["result"]["goal_id"] == goal_id
+
+        task_view = client.get(f"/tasks/{task_id}")
+        assert task_view.status_code == 200
+        assert task_view.json()["goal_id"] == goal_id
+
+        goal_tasks = client.get(f"/goals/{goal_id}/tasks")
+        assert goal_tasks.status_code == 200
+        assert [item["task_id"] for item in goal_tasks.json()] == [task_id]
+
+        missing = client.get("/goals/goal_missing")
+        assert missing.status_code == 404
+        assert missing.json()["detail"]["code"] == "GoalNotFoundError"
+
+
 def test_fastapi_topic_operator_flow_uses_runtime_core_semantics(tmp_path):
     app = create_app(tmp_path / "runtime.sqlite3")
     with TestClient(app) as client:

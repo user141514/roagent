@@ -341,7 +341,7 @@ Acceptance:
 - Goal→Task projection survives restart,
 - Task terminal transitions never mutate Goal state.
 
-### Task 10.3 — CLI + FastAPI + generated client
+### Task 10.3 — CLI + FastAPI + generated client ✅
 
 Expose only Runtime Core Goal commands/projections through thin adapters.
 

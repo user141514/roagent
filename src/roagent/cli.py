@@ -76,6 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     create_task = task_sub.add_parser("create")
     create_task.add_argument("--agent-id", required=True)
+    create_task.add_argument("--goal-id")
     create_task.add_argument("--title", required=True)
     create_task.add_argument("--command-id")
 
@@ -92,6 +93,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     reconcile_task.add_argument("--reason", required=True)
     reconcile_task.add_argument("--command-id")
+
+    goal = sub.add_parser("goal")
+    goal_sub = goal.add_subparsers(dest="action", required=True)
+
+    create_goal = goal_sub.add_parser("create")
+    create_goal.add_argument("--title", required=True)
+    create_goal.add_argument("--acceptance-criteria", required=True)
+    create_goal.add_argument("--command-id")
+
+    show_goal = goal_sub.add_parser("show")
+    show_goal.add_argument("--goal-id", required=True)
+
+    goal_sub.add_parser("list")
+
+    goal_tasks = goal_sub.add_parser("tasks")
+    goal_tasks.add_argument("--goal-id", required=True)
 
     resource = sub.add_parser("resource")
     resource_sub = resource.add_subparsers(dest="action", required=True)
@@ -226,6 +243,7 @@ def main(argv: list[str] | None = None) -> int:
                     command_id=_command_id(args.command_id),
                     agent_id=args.agent_id,
                     title=args.title,
+                    goal_id=args.goal_id,
                 )
             elif args.action == "reconcile":
                 result = runtime.reconcile_stranded_task(
@@ -237,6 +255,22 @@ def main(argv: list[str] | None = None) -> int:
                 )
             else:
                 result = runtime.get_task(args.task_id)
+            _emit(result)
+            return 0
+
+        if args.group == "goal":
+            if args.action == "create":
+                result = runtime.create_goal(
+                    command_id=_command_id(args.command_id),
+                    title=args.title,
+                    acceptance_criteria=args.acceptance_criteria,
+                )
+            elif args.action == "show":
+                result = runtime.get_goal(args.goal_id)
+            elif args.action == "list":
+                result = runtime.list_goals()
+            else:
+                result = runtime.list_goal_tasks(args.goal_id)
             _emit(result)
             return 0
 

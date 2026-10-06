@@ -61,6 +61,82 @@ def test_cli_can_build_minimal_runtime_objects_and_inspect_task(tmp_path, capsys
     assert shown["title"] == "inspect me"
 
 
+def test_cli_goal_operator_flow_is_runtime_core_backed(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+
+    created = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "goal",
+        "create",
+        "--title",
+        "Ship Goal support",
+        "--acceptance-criteria",
+        "Tasks can belong to user intent.",
+        "--command-id",
+        "cli-goal-create",
+    )
+    goal_id = created["result"]["goal_id"]
+
+    shown = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "goal",
+        "show",
+        "--goal-id",
+        goal_id,
+    )
+    assert shown["goal_id"] == goal_id
+    assert shown["acceptance_criteria"] == "Tasks can belong to user intent."
+
+    listed = _run_cli(capsys, "--db", db, "goal", "list")
+    assert [goal["goal_id"] for goal in listed] == [goal_id]
+
+    agent_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "create",
+        "--name",
+        "worker",
+    )["result"]["agent_id"]
+    _run_cli(capsys, "--db", db, "agent", "configure", "--agent-id", agent_id)
+    _run_cli(capsys, "--db", db, "agent", "activate", "--agent-id", agent_id)
+
+    task = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "create",
+        "--agent-id",
+        agent_id,
+        "--goal-id",
+        goal_id,
+        "--title",
+        "goal-bound task",
+        "--command-id",
+        "cli-goal-task",
+    )
+    task_id = task["result"]["task_id"]
+    assert task["result"]["goal_id"] == goal_id
+
+    goal_tasks = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "goal",
+        "tasks",
+        "--goal-id",
+        goal_id,
+    )
+    assert [item["task_id"] for item in goal_tasks] == [task_id]
+    assert goal_tasks[0]["goal_id"] == goal_id
+
+
 def test_cli_resource_claim_and_events_are_runtime_core_backed(tmp_path, capsys):
     db = str(tmp_path / "runtime.sqlite3")
 
