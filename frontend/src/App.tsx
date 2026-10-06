@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createRuntimeClient } from "./runtime-client/client";
 import type { components } from "./runtime-client/schema";
 
+type GoalView = components["schemas"]["GoalView"];
 type TaskView = components["schemas"]["TaskView"];
 type EventView = components["schemas"]["EventView"];
 type CommandReceiptView = components["schemas"]["CommandReceiptView"];
@@ -34,6 +35,17 @@ function parseObjectJson(value: string): Record<string, unknown> {
 export function App() {
   const client = useMemo(() => createRuntimeClient(window.location.origin), []);
   const [health, setHealth] = useState<unknown>({ status: "loading" });
+
+  const [goalTitle, setGoalTitle] = useState("Ship reliable local agent runtime");
+  const [goalAcceptanceCriteria, setGoalAcceptanceCriteria] = useState(
+    "The intended outcome is explicit and Tasks can bind to it.",
+  );
+  const [goalId, setGoalId] = useState("");
+  const [goal, setGoal] = useState<GoalView | null>(null);
+  const [goalTasks, setGoalTasks] = useState<TaskView[]>([]);
+  const [goalMutation, setGoalMutation] =
+    useState<CommandReceiptView | null>(null);
+  const [goalError, setGoalError] = useState("");
 
   const [taskId, setTaskId] = useState("");
   const [task, setTask] = useState<TaskView | null>(null);
@@ -83,6 +95,71 @@ export function App() {
       setHealth(error ?? data ?? { status: "unavailable" });
     })();
   }, [client]);
+
+  async function loadGoal(id: string) {
+    setGoalError("");
+
+    const [goalResponse, tasksResponse] = await Promise.all([
+      client.GET("/goals/{goal_id}", {
+        params: { path: { goal_id: id } },
+      }),
+      client.GET("/goals/{goal_id}/tasks", {
+        params: { path: { goal_id: id } },
+      }),
+    ]);
+
+    const error = goalResponse.error ?? tasksResponse.error;
+    if (error) {
+      setGoalError(errorText(error));
+      setGoal(null);
+      setGoalTasks([]);
+      return;
+    }
+
+    setGoal(goalResponse.data ?? null);
+    setGoalTasks(tasksResponse.data ?? []);
+  }
+
+  async function createGoal(event: FormEvent) {
+    event.preventDefault();
+    setGoalError("");
+    setGoalMutation(null);
+
+    const title = goalTitle.trim();
+    const acceptanceCriteria = goalAcceptanceCriteria.trim();
+    if (!title || !acceptanceCriteria) {
+      setGoalError("Goal title and acceptance criteria are required.");
+      return;
+    }
+
+    const { data, error } = await client.POST("/goals", {
+      body: {
+        title,
+        acceptance_criteria: acceptanceCriteria,
+      },
+    });
+    if (error) {
+      setGoalError(errorText(error));
+      return;
+    }
+
+    setGoalMutation(data ?? null);
+    const createdId = data?.result.goal_id;
+    if (typeof createdId === "string") {
+      setGoalId(createdId);
+      await loadGoal(createdId);
+    }
+  }
+
+  async function inspectGoal(event: FormEvent) {
+    event.preventDefault();
+    const id = goalId.trim();
+    if (!id) {
+      setGoalError("Enter a goal id.");
+      return;
+    }
+    await loadGoal(id);
+  }
 
   async function lookupTask(event: FormEvent) {
     event.preventDefault();
@@ -435,6 +512,76 @@ export function App() {
       <section>
         <h2>Health</h2>
         <JsonBlock value={health} />
+      </section>
+
+      <section>
+        <h2>Goal</h2>
+        <p className="hint">
+          Goal is durable user intent only. The browser owns no Goal lifecycle,
+          completion state, planner, or scheduler.
+        </p>
+
+        <h3>Create goal</h3>
+        <form className="form-grid" onSubmit={createGoal}>
+          <input
+            aria-label="Goal title"
+            value={goalTitle}
+            onChange={(event) => setGoalTitle(event.target.value)}
+            placeholder="What should happen?"
+          />
+          <input
+            aria-label="Goal acceptance criteria"
+            value={goalAcceptanceCriteria}
+            onChange={(event) => setGoalAcceptanceCriteria(event.target.value)}
+            placeholder="How will success be recognized?"
+          />
+          <button type="submit">Create goal</button>
+        </form>
+
+        <h3>Inspect goal</h3>
+        <form onSubmit={inspectGoal}>
+          <input
+            aria-label="Goal id"
+            value={goalId}
+            onChange={(event) => setGoalId(event.target.value)}
+            placeholder="goal_..."
+          />
+          <button type="submit">Inspect goal</button>
+        </form>
+
+        {goalError ? <p className="error">{goalError}</p> : null}
+        {goalMutation ? (
+          <div className="result-block">
+            <h3>Last Goal mutation</h3>
+            <JsonBlock value={goalMutation} />
+          </div>
+        ) : null}
+        {goal ? (
+          <div className="two-column">
+            <div>
+              <h3>Goal projection</h3>
+              <JsonBlock value={goal} />
+            </div>
+            <div>
+              <h3>Goal Tasks</h3>
+              {goalTasks.length ? (
+                <ul className="plain-list">
+                  {goalTasks.map((item) => (
+                    <li key={item.task_id}>
+                      <span>
+                        <code>{item.task_id}</code>
+                        <small>{item.title}</small>
+                      </span>
+                      <code>{item.state}</code>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="hint">No Tasks are bound to this Goal.</p>
+              )}
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section>

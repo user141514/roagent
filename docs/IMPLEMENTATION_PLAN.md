@@ -351,7 +351,7 @@ Acceptance:
 - OpenAPI snapshot and generated TypeScript schema remain fresh,
 - no planner/scheduler/lifecycle surface leaks in.
 
-### Task 10.4 — Minimal Runtime Inspector Goal panel
+### Task 10.4 — Minimal Runtime Inspector Goal panel ✅
 
 Add a compact Goal panel using only the generated Runtime API.
 
