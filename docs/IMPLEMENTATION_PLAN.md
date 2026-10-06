@@ -500,3 +500,58 @@ Independent audit evidence is recorded in `audits/CHECKPOINT_H_STATUS.md`.
 
 The V1.3 first-class Artifact reference slice is accepted and complete at its
 stated boundary.
+
+## Phase 12 — V1.4 operator inventories
+
+Authority: `docs/RUNTIME_V1_4_INVENTORY_SPEC.md`.
+
+This slice removes opaque-id memorization from normal Mission Control browsing
+without adding a new state owner or orchestration policy.
+
+### Task 12.1 — Runtime Core inventory projections
+
+Add deterministic read-only inventories for Agents, Tasks, Artifacts and Topics.
+
+Acceptance:
+- `list_agents`, `list_tasks`, `list_artifacts`, `list_topics`,
+- creation-order + stable-id ordering,
+- reads emit no command/receipt/event,
+- restart returns the same projections,
+- existing lifecycle/mutation behavior is unchanged.
+
+### Task 12.2 — CLI + FastAPI + generated client
+
+Expose only the Runtime Core inventory projections.
+
+Acceptance:
+- CLI supports Agent show/list, Task list, Artifact list and Topic list,
+- FastAPI exposes Agent show/list plus Task/Artifact/Topic list routes,
+- OpenAPI snapshot and generated TypeScript schema remain fresh,
+- no write path is added by the inventory layer.
+
+### Task 12.3 — Mission Control browse-first object selection
+
+Replace normal opaque-id lookup as the primary Goal/Task/Artifact/Channel flow.
+
+Acceptance:
+- each workspace shows authoritative inventory rows/cards,
+- selecting an item loads the existing detail projection,
+- exact-id lookup remains secondary diagnostic fallback,
+- Agent inventory stays informational/relational rather than a beginner
+  lifecycle-control workspace,
+- frontend inventory arrays are disposable read projections only,
+- desktop/narrow browser QA passes.
+
+### Checkpoint I — V1.4 inventory audit
+
+Run an independent read-only OMP audit.
+
+Audit must attack:
+- inventory reads accidentally writing durable state,
+- projection/order divergence from single-object getters,
+- frontend inventory cache becoming effective truth,
+- inventory selection triggering hidden lifecycle actions,
+- accidental Agent-management/planner scope expansion,
+- stale OpenAPI/generated-client contracts.
+
+Do not accept Checkpoint I until executable gates and OMP review are green.
