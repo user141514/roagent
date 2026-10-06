@@ -680,16 +680,30 @@ Acceptance:
 - distinct worktrees remain independently claimable,
 - restart preserves exclusivity.
 
-### Checkpoint K — V1.6 worktree-identity audit
+### Checkpoint K — V1.6 worktree-identity audit ✅ PASS / ON_PLAN
 
-Run an independent read-only OMP audit.
+The first OMP audit correctly failed the slice because an active legacy
+relative locator could be reinterpreted under a different process CWD after
+restart.
 
-Audit must attack:
-- same physical worktree double-owned through path aliases,
-- canonicalization outside Runtime Core becoming a second authority,
-- TOCTOU/concurrency holes between alias check and claim insertion,
-- accidental canonicalization of non-worktree Resource kinds,
-- restart divergence,
-- scope drift into Resource migration/deduplication or remote identity.
+The correction now:
+- rejects new relative worktree claims,
+- treats active legacy relative worktree claims as identity-unknown and blocks
+  new worktree ownership until release,
+- keeps canonical alias comparison + claim insertion in one
+  `BEGIN IMMEDIATE` transaction,
+- preserves non-worktree Resource semantics,
+- keeps the bilingual/art-direction requirement on its own UI branch.
 
-Do not accept Checkpoint K until executable gates and OMP review are green.
+Independent re-audit evidence:
+- full Python suite: **152 passed**,
+- explicit prior-blocker regression: **1 passed**,
+- Ruff via `uv run`: clean,
+- strict TypeScript typecheck: passed,
+- Vite build: passed,
+- branch-range diff check: clean.
+
+Independent audit evidence is recorded in `audits/CHECKPOINT_K_STATUS.md`.
+
+The V1.6 canonical local worktree-ownership slice is accepted and complete at
+its stated boundary.
