@@ -465,6 +465,49 @@
         "title": "LeaseView",
         "type": "object"
       },
+      "ResourceBindingView": {
+        "properties": {
+          "acquired_at": {
+            "title": "Acquired At",
+            "type": "string"
+          },
+          "claim_id": {
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "resource_id": {
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_id",
+          "resource_id",
+          "task_id",
+          "generation",
+          "kind",
+          "locator",
+          "acquired_at"
+        ],
+        "title": "ResourceBindingView",
+        "type": "object"
+      },
       "ResourceClaimRequest": {
         "properties": {
           "command_id": {
@@ -2147,6 +2190,45 @@
           }
         },
         "summary": "Run Task"
+      }
+    },
+    "/tasks/{task_id}/worktree": {
+      "get": {
+        "operationId": "get_task_worktree_tasks__task_id__worktree_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceBindingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Task Worktree"
       }
     },
     "/topic-deliveries/{delivery_id}/acknowledge": {

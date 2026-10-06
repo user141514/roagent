@@ -185,6 +185,18 @@ class ChannelPolicyView(BaseModel):
     deadline_seconds: float | None
 
 
+class ResourceBindingView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    claim_id: str
+    resource_id: str
+    task_id: str
+    generation: int
+    kind: str
+    locator: str
+    acquired_at: str
+
+
 class TopicView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -507,6 +519,12 @@ def create_app(
     @app.get("/tasks/{task_id}", response_model=TaskView)
     async def get_task(task_id: str, request: Request) -> TaskView:
         return _task(_runtime(request).get_task(task_id))
+
+    @app.get("/tasks/{task_id}/worktree", response_model=ResourceBindingView)
+    async def get_task_worktree(task_id: str, request: Request) -> ResourceBindingView:
+        return ResourceBindingView.model_validate(
+            _runtime(request).get_task_worktree_binding(task_id)
+        )
 
     @app.post("/tasks/{task_id}/abandon", response_model=TaskView)
     async def abandon_task(

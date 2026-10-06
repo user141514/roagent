@@ -478,6 +478,13 @@ def test_fastapi_task_provision_and_abandon_are_runtime_core_backed(tmp_path):
         assert shown.json()["state"] == "pending"
         assert shown.json()["agent_id"] == result["agent_id"]
 
+        binding = client.get(f"/tasks/{task_id}/worktree")
+        assert binding.status_code == 200
+        assert binding.json()["task_id"] == task_id
+        assert binding.json()["resource_id"] == result["resource_id"]
+        assert binding.json()["claim_id"] == result["claim_id"]
+        assert binding.json()["locator"] == result["worktree_locator"]
+
         abandoned = client.post(
             f"/tasks/{task_id}/abandon",
             json={"command_id": "api-abandon-task"},
