@@ -10,7 +10,7 @@ from typing import Any
 
 from .errors import RuntimeInvariantError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _INITIAL_SCHEMA = """
 CREATE TABLE IF NOT EXISTS agents (
@@ -67,9 +67,17 @@ CREATE TABLE IF NOT EXISTS observations (
 CREATE INDEX IF NOT EXISTS idx_observations_task_incarnation
     ON observations(subject_id, incarnation_id, observed_at);
 
+CREATE TABLE IF NOT EXISTS goals (
+    goal_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    acceptance_criteria TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tasks (
     task_id TEXT PRIMARY KEY,
     agent_id TEXT NOT NULL REFERENCES agents(agent_id),
+    goal_id TEXT REFERENCES goals(goal_id),
     title TEXT NOT NULL,
     state TEXT NOT NULL,
     incarnation_id TEXT,
@@ -80,6 +88,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent_id, state);
+CREATE INDEX IF NOT EXISTS idx_tasks_goal ON tasks(goal_id, state);
 
 CREATE TABLE IF NOT EXISTS topics (
     topic_id TEXT PRIMARY KEY,
@@ -190,6 +199,19 @@ CREATE INDEX IF NOT EXISTS idx_task_feedback_order
     ON task_feedback(task_id, sequence);
 """
 
+_MIGRATION_1_TO_2 = """
+CREATE TABLE IF NOT EXISTS goals (
+    goal_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    acceptance_criteria TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+ALTER TABLE tasks ADD COLUMN goal_id TEXT REFERENCES goals(goal_id);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_goal ON tasks(goal_id, state);
+"""
+
 
 class SQLiteStore:
     """Owns the SQLite connection and transaction boundary for Runtime Core."""
@@ -210,13 +232,21 @@ class SQLiteStore:
             raise RuntimeInvariantError(
                 f"database schema {current} is newer than runtime schema {SCHEMA_VERSION}"
             )
-        if current not in (0, SCHEMA_VERSION):
+        if current not in (0, 1, SCHEMA_VERSION):
             raise RuntimeInvariantError(
                 f"database schema {current} is unsupported before the first public release"
             )
+
+        if current == 0:
+            body = _INITIAL_SCHEMA
+        elif current == 1:
+            body = f"{_MIGRATION_1_TO_2}\n{_INITIAL_SCHEMA}"
+        else:
+            body = _INITIAL_SCHEMA
+
         script = (
             "BEGIN IMMEDIATE;\n"
-            f"{_INITIAL_SCHEMA}\n"
+            f"{body}\n"
             f"PRAGMA user_version = {SCHEMA_VERSION};\n"
             "COMMIT;"
         )

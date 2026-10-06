@@ -318,7 +318,7 @@ Goal is the next product-layer object because it is upstream of planning,
 Mission Control and Artifact ownership. Keep this slice intentionally below
 planner/workflow semantics.
 
-### Task 10.1 — Schema V2 migration + Goal persistence
+### Task 10.1 — Schema V2 migration + Goal persistence ✅
 
 Add schema version 2 with durable Goals and nullable Task→Goal binding.
 

@@ -16,6 +16,7 @@ from .errors import (
     AgentNotFoundError,
     CommandConflictError,
     EvidenceError,
+    GoalNotFoundError,
     InvalidTransitionError,
     LeaseConflictError,
     LeaseExpiredError,
@@ -45,6 +46,7 @@ from .models import (
     ChannelReliability,
     CommandReceipt,
     Event,
+    Goal,
     LivelinessLease,
     ManagedAgent,
     Observation,
@@ -130,6 +132,92 @@ class RuntimeCore:
     @property
     def schema_version(self) -> int:
         return self.__store.schema_version
+
+    # ------------------------------------------------------------------
+    # Goal intent
+    # ------------------------------------------------------------------
+
+    def create_goal(
+        self,
+        *,
+        command_id: str,
+        title: str,
+        acceptance_criteria: str,
+    ) -> CommandReceipt:
+        normalized_title = title.strip()
+        normalized_criteria = acceptance_criteria.strip()
+        if not normalized_title:
+            raise ValueError("goal title must be non-empty")
+        if not normalized_criteria:
+            raise ValueError("acceptance_criteria must be non-empty")
+
+        payload = {
+            "title": normalized_title,
+            "acceptance_criteria": normalized_criteria,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            goal_id = f"goal_{uuid4().hex}"
+            now = _utc_now()
+            connection.execute(
+                "INSERT INTO goals(goal_id, title, acceptance_criteria, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (goal_id, normalized_title, normalized_criteria, now),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="goal.created",
+                aggregate_type="goal",
+                aggregate_id=goal_id,
+                payload={
+                    "title": normalized_title,
+                    "acceptance_criteria": normalized_criteria,
+                },
+            )
+            return {
+                "goal_id": goal_id,
+                "title": normalized_title,
+                "acceptance_criteria": normalized_criteria,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="goal.create",
+            target_id="goal:new",
+            payload=payload,
+            effect=effect,
+        )
+
+    def get_goal(self, goal_id: str) -> Goal:
+        row = self.__store.fetchone(
+            "SELECT goal_id, title, acceptance_criteria, created_at "
+            "FROM goals WHERE goal_id = ?",
+            (goal_id,),
+        )
+        if row is None:
+            raise GoalNotFoundError(goal_id)
+        return Goal(
+            goal_id=row["goal_id"],
+            title=row["title"],
+            acceptance_criteria=row["acceptance_criteria"],
+            created_at=row["created_at"],
+        )
+
+    def list_goals(self) -> list[Goal]:
+        rows = self.__store.fetchall(
+            "SELECT goal_id, title, acceptance_criteria, created_at "
+            "FROM goals ORDER BY created_at, goal_id"
+        )
+        return [
+            Goal(
+                goal_id=row["goal_id"],
+                title=row["title"],
+                acceptance_criteria=row["acceptance_criteria"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
 
     # ------------------------------------------------------------------
     # ManagedAgent lifecycle
@@ -1632,7 +1720,7 @@ class RuntimeCore:
 
     def get_task(self, task_id: str) -> ActionTask:
         row = self.__store.fetchone(
-            "SELECT task_id, agent_id, title, state, incarnation_id, result_json, "
+            "SELECT task_id, agent_id, goal_id, title, state, incarnation_id, result_json, "
             "evidence_observation_id, created_at, updated_at FROM tasks WHERE task_id = ?",
             (task_id,),
         )
@@ -1654,6 +1742,7 @@ class RuntimeCore:
             evidence_observation_id=row["evidence_observation_id"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            goal_id=row["goal_id"],
         )
 
     def list_task_feedback(self, task_id: str) -> list[TaskFeedback]:

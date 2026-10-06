@@ -9,9 +9,9 @@ def test_runtime_database_bootstraps_idempotently_and_uses_wal(tmp_path):
     db_path = tmp_path / "runtime.sqlite3"
 
     with RuntimeCore(db_path) as runtime:
-        assert runtime.schema_version == 1
+        assert runtime.schema_version == 2
     with RuntimeCore(db_path) as runtime:
-        assert runtime.schema_version == 1
+        assert runtime.schema_version == 2
 
     with sqlite3.connect(db_path) as connection:
         journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
@@ -31,9 +31,10 @@ def test_runtime_database_bootstraps_idempotently_and_uses_wal(tmp_path):
         }
 
     assert journal_mode.lower() == "wal"
-    assert user_version == 1
+    assert user_version == 2
     assert {
         "agents",
+        "goals",
         "commands",
         "command_receipts",
         "events",
@@ -44,4 +45,5 @@ def test_runtime_database_bootstraps_idempotently_and_uses_wal(tmp_path):
         "task_feedback",
     } <= tables
     assert "incarnation_id" in task_columns
+    assert "goal_id" in task_columns
     assert "incarnation_id" in observation_columns

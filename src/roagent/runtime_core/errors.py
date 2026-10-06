@@ -17,6 +17,10 @@ class AgentNotFoundError(RuntimeCoreError):
     """A requested managed agent does not exist."""
 
 
+class GoalNotFoundError(RuntimeCoreError):
+    """A requested user Goal does not exist."""
+
+
 class TaskNotFoundError(RuntimeCoreError):
     """A requested action task does not exist."""
 

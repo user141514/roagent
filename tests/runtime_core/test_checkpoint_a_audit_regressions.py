@@ -113,7 +113,7 @@ def test_public_observation_api_cannot_self_promote_to_observed(tmp_path):
 def test_runtime_does_not_expose_raw_store_connection(tmp_path):
     with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
         assert not hasattr(runtime, "store")
-        assert runtime.schema_version == 1
+        assert runtime.schema_version == 2
 
 
 def _install_abort_trigger(db_path, *, table: str, trigger: str, when_sql: str) -> None:

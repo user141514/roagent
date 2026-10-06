@@ -77,6 +77,14 @@ class ChannelPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class Goal:
+    goal_id: str
+    title: str
+    acceptance_criteria: str
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
 class ManagedAgent:
     agent_id: str
     name: str
@@ -96,6 +104,7 @@ class ActionTask:
     evidence_observation_id: str | None
     created_at: str
     updated_at: str
+    goal_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

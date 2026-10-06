@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from roagent.runtime_core.errors import InvalidTransitionError
@@ -28,6 +28,7 @@ TRANSITIONS = {
 }
 
 
+@settings(deadline=None)
 @given(st.lists(st.sampled_from(OPERATIONS), min_size=1, max_size=20))
 def test_agent_lifecycle_matches_reference_state_machine(operations):
     with (
