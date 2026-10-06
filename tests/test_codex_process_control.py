@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from roagent.runtime_core.models import ActionTask, ResourceBinding, TaskState
+from roagent.supervisor import codex_adapter
 from roagent.supervisor.adapter import AdapterExecutionContext
 from roagent.supervisor.codex_adapter import (
     CodexExecAdapter,
@@ -74,6 +75,60 @@ class ControllableProcess:
     def fail(self, code: int = 9) -> None:
         self.returncode = code
         self._done.set()
+
+
+def test_default_command_prefers_codex_wrapper_over_exe_shim(monkeypatch):
+    calls: list[str] = []
+
+    def fake_which(name: str) -> str | None:
+        calls.append(name)
+        if name == "codex":
+            return r"C:\safe\codex.CMD"
+        if name == "codex.exe":
+            return r"C:\bad\ExplorerCliLaunchers\codex.exe"
+        return None
+
+    monkeypatch.setattr(codex_adapter.shutil, "which", fake_which)
+
+    assert codex_adapter._default_codex_command() == r"C:\safe\codex.CMD"
+    assert calls == ["codex"]
+
+
+def test_execution_timeout_keeps_process_registered_for_reconciliation(
+    tmp_path,
+    monkeypatch,
+):
+    worktree = tmp_path / "bound-timeout"
+    worktree.mkdir()
+    process = ControllableProcess()
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        return process
+
+    monkeypatch.setattr(
+        "roagent.supervisor.codex_adapter.asyncio.create_subprocess_exec",
+        fake_create_subprocess_exec,
+    )
+    adapter = CodexExecAdapter(
+        codex_command="codex-test",
+        execution_timeout_seconds=0.01,
+        cancel_timeout_seconds=0.2,
+    )
+    context = _context(worktree)
+
+    async def scenario() -> None:
+        with pytest.raises(TimeoutError, match="Codex task task_process"):
+            await adapter.start_task(context)
+
+        observed = await adapter.observe_task(context.task)
+        assert observed.alive is True
+        assert observed.lost is False
+
+        cancelled = await adapter.cancel_task(context.task)
+        assert cancelled.result == {"cancelled": True}
+        assert process.terminate_calls == 1
+
+    asyncio.run(scenario())
 
 
 def test_codex_process_registry_proves_alive_and_conservative_cancel(

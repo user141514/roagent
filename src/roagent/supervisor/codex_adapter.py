@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,10 +40,6 @@ class _ProcessRecord:
 
 
 def _default_codex_command() -> str:
-    if os.name == "nt":
-        executable = shutil.which("codex.exe")
-        if executable:
-            return executable
     return shutil.which("codex") or "codex"
 
 
@@ -128,11 +123,15 @@ class CodexExecAdapter:
         self,
         *,
         codex_command: str | None = None,
+        execution_timeout_seconds: float = 1800.0,
         cancel_timeout_seconds: float = 10.0,
     ) -> None:
+        if execution_timeout_seconds <= 0:
+            raise ValueError("execution_timeout_seconds must be positive")
         if cancel_timeout_seconds <= 0:
             raise ValueError("cancel_timeout_seconds must be positive")
         self._codex_command = codex_command or _default_codex_command()
+        self._execution_timeout_seconds = execution_timeout_seconds
         self._cancel_timeout_seconds = cancel_timeout_seconds
         self._processes: dict[tuple[str, str], _ProcessRecord] = {}
 
@@ -181,7 +180,17 @@ class CodexExecAdapter:
         record = _ProcessRecord(process=process)
         self._processes[key] = record
 
-        stdout_bytes, stderr_bytes = await process.communicate()
+        try:
+            stdout_bytes, stderr_bytes = await asyncio.wait_for(
+                process.communicate(),
+                timeout=self._execution_timeout_seconds,
+            )
+        except TimeoutError as error:
+            raise TimeoutError(
+                f"timed out waiting for Codex task {context.task.task_id}; "
+                "subprocess remains registered for reconciliation"
+            ) from error
+
         stdout = stdout_bytes.decode("utf-8", errors="replace")
         stderr = stderr_bytes.decode("utf-8", errors="replace").strip()
         returncode = process.returncode
