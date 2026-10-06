@@ -33,6 +33,22 @@ class ResourceClaimRequiredError(RuntimeCoreError):
     """A task cannot execute without its required active resource claim."""
 
 
+class LeaseNotFoundError(RuntimeCoreError):
+    """A requested liveliness lease does not exist."""
+
+
+class LeaseConflictError(RuntimeCoreError):
+    """A task already has an active liveliness lease."""
+
+
+class LeaseExpiredError(RuntimeCoreError):
+    """A liveliness lease expired and cannot be renewed."""
+
+
+class LeaseOwnershipError(RuntimeCoreError):
+    """A lease renewal does not match its durable holder/incarnation."""
+
+
 class ObservationNotFoundError(RuntimeCoreError):
     """A requested observation does not exist."""
 

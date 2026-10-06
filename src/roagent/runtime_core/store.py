@@ -81,6 +81,25 @@ CREATE TABLE IF NOT EXISTS tasks (
 
 CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent_id, state);
 
+CREATE TABLE IF NOT EXISTS liveliness_leases (
+    lease_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES tasks(task_id),
+    holder_id TEXT NOT NULL,
+    incarnation_id TEXT NOT NULL,
+    acquired_at TEXT NOT NULL,
+    renewed_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    released_at TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_liveliness_leases_one_active_per_task
+    ON liveliness_leases(task_id)
+    WHERE released_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_liveliness_leases_expiry
+    ON liveliness_leases(expires_at)
+    WHERE released_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS resources (
     resource_id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,

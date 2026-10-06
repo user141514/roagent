@@ -96,8 +96,16 @@ Cancellation is an explicit two-phase Runtime Core transition:
 
 The adapter contract gains `cancel_task` here. Configure/stop/observe stay deferred until Tasks 3.2/3.3 define the liveliness/process-loss semantics that make those operations meaningful; do not add speculative no-op methods.
 
-### Task 3.2 — Liveliness lease
-Introduce lease holder, expiry and renewal.
+### Task 3.2 — Liveliness lease ✅
+Introduce a durable Task-execution lease with:
+- stable holder + incarnation binding,
+- finite expiry and explicit renewal,
+- no renewal after expiry,
+- one active lease per Task,
+- transactional release on terminal Task transitions,
+- restart-safe reconstruction.
+
+Lease expiry is only a liveness fact in this task; Task 3.3 owns the process-loss observation and failsafe transition built on top of it.
 
 ### Task 3.3 — Simulated process loss
 Fake adapter can disappear; Supervisor records explicit lost observation and executes conservative failsafe.

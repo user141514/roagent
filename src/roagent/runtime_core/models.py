@@ -62,6 +62,18 @@ class ResourceClaim:
 
 
 @dataclass(frozen=True, slots=True)
+class LivelinessLease:
+    lease_id: str
+    task_id: str
+    holder_id: str
+    incarnation_id: str
+    acquired_at: str
+    renewed_at: str
+    expires_at: str
+    released_at: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Observation:
     observation_id: str
     classification: ObservationClass

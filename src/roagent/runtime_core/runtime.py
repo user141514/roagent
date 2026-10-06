@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -16,6 +17,10 @@ from .errors import (
     CommandConflictError,
     EvidenceError,
     InvalidTransitionError,
+    LeaseConflictError,
+    LeaseExpiredError,
+    LeaseNotFoundError,
+    LeaseOwnershipError,
     ObservationNotFoundError,
     ResourceClaimRequiredError,
     ResourceConflictError,
@@ -28,6 +33,7 @@ from .models import (
     AgentState,
     CommandReceipt,
     Event,
+    LivelinessLease,
     ManagedAgent,
     Observation,
     ObservationClass,
@@ -50,6 +56,23 @@ def _canonical_json(value: dict[str, Any]) -> str:
 
 def _payload_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def _lease_expiry(now: str, ttl_seconds: float) -> str:
+    if (
+        isinstance(ttl_seconds, bool)
+        or not isinstance(ttl_seconds, (int, float))
+        or not math.isfinite(float(ttl_seconds))
+        or ttl_seconds <= 0
+    ):
+        raise ValueError("ttl_seconds must be a positive finite number")
+    return (
+        datetime.fromisoformat(now) + timedelta(seconds=float(ttl_seconds))
+    ).isoformat(timespec="microseconds")
+
+
+def _lease_is_expired(*, expires_at: str, now: str) -> bool:
+    return datetime.fromisoformat(now) >= datetime.fromisoformat(expires_at)
 
 
 class RuntimeCore:
@@ -484,6 +507,13 @@ class RuntimeCore:
                     },
                 )
 
+            self._release_task_liveliness_leases(
+                connection,
+                command_id=command_id,
+                task_id=task_id,
+                released_at=now,
+            )
+
             self._append_event(
                 connection,
                 command_id=command_id,
@@ -585,6 +615,13 @@ class RuntimeCore:
                         "owner_task_id": task_id,
                     },
                 )
+
+            self._release_task_liveliness_leases(
+                connection,
+                command_id=command_id,
+                task_id=task_id,
+                released_at=now,
+            )
 
             self._append_event(
                 connection,
@@ -804,6 +841,254 @@ class RuntimeCore:
             acquired_at=row["acquired_at"],
             released_at=row["released_at"],
         )
+
+    # ------------------------------------------------------------------
+    # Liveliness leases
+    # ------------------------------------------------------------------
+
+    def acquire_liveliness_lease(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        holder_id: str,
+        ttl_seconds: float,
+    ) -> CommandReceipt:
+        if not isinstance(holder_id, str) or not holder_id.strip():
+            raise ValueError("holder_id must be a non-empty string")
+        payload = {"holder_id": holder_id, "ttl_seconds": ttl_seconds}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task = connection.execute(
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task is None:
+                raise TaskNotFoundError(task_id)
+            state = TaskState(task["state"])
+            if state is not TaskState.RUNNING:
+                raise InvalidTransitionError(
+                    f"cannot acquire liveliness lease for {task_id}: "
+                    f"task state is {state.value}"
+                )
+            incarnation_id = task["incarnation_id"]
+            if not isinstance(incarnation_id, str) or not incarnation_id:
+                raise RuntimeInvariantError(
+                    f"running task {task_id} has no durable incarnation_id"
+                )
+
+            active = connection.execute(
+                "SELECT lease_id FROM liveliness_leases "
+                "WHERE task_id = ? AND released_at IS NULL",
+                (task_id,),
+            ).fetchone()
+            if active is not None:
+                raise LeaseConflictError(
+                    f"task {task_id} already has active liveliness lease "
+                    f"{active['lease_id']}"
+                )
+
+            lease_id = f"lease_{uuid4().hex}"
+            now = _utc_now()
+            expires_at = _lease_expiry(now, ttl_seconds)
+            try:
+                connection.execute(
+                    "INSERT INTO liveliness_leases("
+                    "lease_id, task_id, holder_id, incarnation_id, acquired_at, "
+                    "renewed_at, expires_at, released_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
+                    (
+                        lease_id,
+                        task_id,
+                        holder_id,
+                        incarnation_id,
+                        now,
+                        now,
+                        expires_at,
+                    ),
+                )
+            except sqlite3.IntegrityError as error:
+                raise LeaseConflictError(
+                    f"task {task_id} acquired a liveliness lease concurrently"
+                ) from error
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="lease.acquired",
+                aggregate_type="lease",
+                aggregate_id=lease_id,
+                payload={
+                    "task_id": task_id,
+                    "holder_id": holder_id,
+                    "incarnation_id": incarnation_id,
+                    "expires_at": expires_at,
+                },
+            )
+            return {
+                "lease_id": lease_id,
+                "task_id": task_id,
+                "holder_id": holder_id,
+                "incarnation_id": incarnation_id,
+                "expires_at": expires_at,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="lease.acquire",
+            target_id=task_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def renew_liveliness_lease(
+        self,
+        *,
+        command_id: str,
+        lease_id: str,
+        holder_id: str,
+        incarnation_id: str,
+        ttl_seconds: float,
+    ) -> CommandReceipt:
+        if not isinstance(holder_id, str) or not holder_id.strip():
+            raise ValueError("holder_id must be a non-empty string")
+        if not isinstance(incarnation_id, str) or not incarnation_id:
+            raise ValueError("incarnation_id must be a non-empty string")
+        payload = {
+            "holder_id": holder_id,
+            "incarnation_id": incarnation_id,
+            "ttl_seconds": ttl_seconds,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            row = connection.execute(
+                "SELECT lease.task_id, lease.holder_id, lease.incarnation_id, "
+                "lease.expires_at, lease.released_at, task.state AS task_state, "
+                "task.incarnation_id AS task_incarnation_id "
+                "FROM liveliness_leases AS lease "
+                "JOIN tasks AS task ON task.task_id = lease.task_id "
+                "WHERE lease.lease_id = ?",
+                (lease_id,),
+            ).fetchone()
+            if row is None:
+                raise LeaseNotFoundError(lease_id)
+            if row["released_at"] is not None:
+                raise InvalidTransitionError(
+                    f"cannot renew released liveliness lease {lease_id}"
+                )
+            if (
+                row["holder_id"] != holder_id
+                or row["incarnation_id"] != incarnation_id
+                or row["task_incarnation_id"] != incarnation_id
+            ):
+                raise LeaseOwnershipError(
+                    f"lease {lease_id} does not belong to holder/incarnation "
+                    f"{holder_id}/{incarnation_id}"
+                )
+
+            task_state = TaskState(row["task_state"])
+            if task_state not in {TaskState.RUNNING, TaskState.CANCELLING}:
+                raise InvalidTransitionError(
+                    f"cannot renew liveliness lease {lease_id}: "
+                    f"task state is {task_state.value}"
+                )
+
+            now = _utc_now()
+            if _lease_is_expired(expires_at=row["expires_at"], now=now):
+                raise LeaseExpiredError(
+                    f"liveliness lease {lease_id} expired at {row['expires_at']}"
+                )
+            expires_at = _lease_expiry(now, ttl_seconds)
+            connection.execute(
+                "UPDATE liveliness_leases SET renewed_at = ?, expires_at = ? "
+                "WHERE lease_id = ?",
+                (now, expires_at, lease_id),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="lease.renewed",
+                aggregate_type="lease",
+                aggregate_id=lease_id,
+                payload={
+                    "task_id": row["task_id"],
+                    "holder_id": holder_id,
+                    "incarnation_id": incarnation_id,
+                    "expires_at": expires_at,
+                },
+            )
+            return {
+                "lease_id": lease_id,
+                "task_id": row["task_id"],
+                "holder_id": holder_id,
+                "incarnation_id": incarnation_id,
+                "expires_at": expires_at,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="lease.renew",
+            target_id=lease_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def get_liveliness_lease(self, lease_id: str) -> LivelinessLease:
+        row = self.__store.fetchone(
+            "SELECT lease_id, task_id, holder_id, incarnation_id, acquired_at, "
+            "renewed_at, expires_at, released_at "
+            "FROM liveliness_leases WHERE lease_id = ?",
+            (lease_id,),
+        )
+        if row is None:
+            raise LeaseNotFoundError(lease_id)
+        return LivelinessLease(
+            lease_id=row["lease_id"],
+            task_id=row["task_id"],
+            holder_id=row["holder_id"],
+            incarnation_id=row["incarnation_id"],
+            acquired_at=row["acquired_at"],
+            renewed_at=row["renewed_at"],
+            expires_at=row["expires_at"],
+            released_at=row["released_at"],
+        )
+
+    def is_liveliness_lease_expired(self, lease_id: str) -> bool:
+        lease = self.get_liveliness_lease(lease_id)
+        if lease.released_at is not None:
+            return False
+        return _lease_is_expired(expires_at=lease.expires_at, now=_utc_now())
+
+    def _release_task_liveliness_leases(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        command_id: str,
+        task_id: str,
+        released_at: str,
+    ) -> None:
+        rows = connection.execute(
+            "SELECT lease_id, holder_id, incarnation_id FROM liveliness_leases "
+            "WHERE task_id = ? AND released_at IS NULL",
+            (task_id,),
+        ).fetchall()
+        for lease in rows:
+            connection.execute(
+                "UPDATE liveliness_leases SET released_at = ? WHERE lease_id = ?",
+                (released_at, lease["lease_id"]),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="lease.released",
+                aggregate_type="lease",
+                aggregate_id=lease["lease_id"],
+                payload={
+                    "task_id": task_id,
+                    "holder_id": lease["holder_id"],
+                    "incarnation_id": lease["incarnation_id"],
+                },
+            )
 
     # ------------------------------------------------------------------
     # Observations

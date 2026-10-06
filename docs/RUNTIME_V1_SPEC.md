@@ -75,7 +75,7 @@ The first vertical slice implements 1, 2, 4, 6, 7, 8, plus a minimal Supervisor 
 
 Every durable object has a stable logical id. External executions additionally use a process incarnation id. PID alone is never durable identity.
 
-Minimum ids: `agent_id`, `task_id`, `resource_id`, `claim_id`, `command_id`, `event_id`, `incarnation_id`.
+Minimum ids: `agent_id`, `task_id`, `resource_id`, `claim_id`, `lease_id`, `command_id`, `event_id`, `incarnation_id`.
 
 ## ManagedAgent lifecycle
 
@@ -149,6 +149,23 @@ Invariant: at most one unreleased claim exists for a resource. Acceptance is tra
 
 Initial resource kind: `worktree`.
 
+## Liveliness leases
+
+A liveliness lease is a durable, time-bounded claim that one adapter holder is still responsible for one Task execution incarnation.
+
+Minimum fields: `lease_id`, `task_id`, `holder_id`, `incarnation_id`, `acquired_at`, `renewed_at`, `expires_at`, `released_at`.
+
+Rules:
+- only a `running` Task with a durable `incarnation_id` may acquire a lease,
+- at most one unreleased liveliness lease exists per Task,
+- renewal must match both the durable holder and the current Task incarnation,
+- renewal is allowed while the Task is `running` or `cancelling`,
+- an expired lease cannot be renewed or resurrected,
+- terminal Task transitions release the active lease transactionally,
+- lease expiry is evidence of missing liveness, not by itself a terminal Task transition.
+
+Task 3.3 consumes this primitive to record process loss and apply failsafe policy. PID existence is never substituted for lease/incarnation identity.
+
 ## Observation model
 
 Facts are classified as:
@@ -169,6 +186,7 @@ Initial durable tables:
 - tasks
 - resources
 - resource_claims
+- liveliness_leases
 - commands
 - command_receipts
 - events
