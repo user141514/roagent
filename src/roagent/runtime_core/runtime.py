@@ -57,6 +57,7 @@ from .models import (
     TopicDelivery,
     TopicMessage,
     TopicSubscription,
+    TopicWakeup,
 )
 from .store import SQLiteStore
 
@@ -108,8 +109,14 @@ def _elapsed_limit_reached(
 class RuntimeCore:
     """The sole acceptance authority for durable runtime transitions."""
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(
+        self,
+        db_path: str | Path,
+        *,
+        topic_wakeup_sink: Callable[[TopicWakeup], None] | None = None,
+    ) -> None:
         self.__store = SQLiteStore(db_path)
+        self._topic_wakeup_sink = topic_wakeup_sink
 
     def __enter__(self) -> RuntimeCore:
         return self
@@ -518,6 +525,7 @@ class RuntimeCore:
         payload: dict[str, Any],
     ) -> CommandReceipt:
         command_payload = {"payload": payload}
+        accepted_wakeups: list[TopicWakeup] = []
 
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             topic = connection.execute(
@@ -557,10 +565,13 @@ class RuntimeCore:
             )
 
             delivery_ids: list[str] = []
+            delivery_by_subscriber: dict[str, str] = {}
             if topic["reliability"] == ChannelReliability.RELIABLE.value:
                 for subscriber in subscribers:
+                    subscriber_agent_id = subscriber["subscriber_agent_id"]
                     delivery_id = f"delivery_{uuid4().hex}"
                     delivery_ids.append(delivery_id)
+                    delivery_by_subscriber[subscriber_agent_id] = delivery_id
                     connection.execute(
                         "INSERT INTO topic_deliveries("
                         "delivery_id, message_id, subscriber_agent_id, created_at, "
@@ -569,7 +580,7 @@ class RuntimeCore:
                         (
                             delivery_id,
                             message_id,
-                            subscriber["subscriber_agent_id"],
+                            subscriber_agent_id,
                             now,
                         ),
                     )
@@ -582,9 +593,21 @@ class RuntimeCore:
                         payload={
                             "delivery_id": delivery_id,
                             "message_id": message_id,
-                            "subscriber_agent_id": subscriber["subscriber_agent_id"],
+                            "subscriber_agent_id": subscriber_agent_id,
                         },
                     )
+
+            accepted_wakeups.extend(
+                TopicWakeup(
+                    topic_id=topic_id,
+                    message_id=message_id,
+                    subscriber_agent_id=subscriber["subscriber_agent_id"],
+                    delivery_id=delivery_by_subscriber.get(
+                        subscriber["subscriber_agent_id"]
+                    ),
+                )
+                for subscriber in subscribers
+            )
 
             return {
                 "message_id": message_id,
@@ -593,13 +616,22 @@ class RuntimeCore:
                 "delivery_ids": delivery_ids,
             }
 
-        return self._execute_command(
+        receipt = self._execute_command(
             command_id=command_id,
             kind="topic.publish",
             target_id=topic_id,
             payload=command_payload,
             effect=effect,
         )
+        if not receipt.replayed and self._topic_wakeup_sink is not None:
+            for wakeup in accepted_wakeups:
+                try:
+                    self._topic_wakeup_sink(wakeup)
+                except Exception:
+                    # Wakeups are a best-effort in-process projection only.
+                    # The durable publish/delivery commit remains authoritative.
+                    continue
+        return receipt
 
     def get_topic_message(self, message_id: str) -> TopicMessage:
         row = self.__store.fetchone(

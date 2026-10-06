@@ -191,8 +191,8 @@ Runtime Core now exposes subscriber-bound delivery acknowledgement and a pending
 ### Task 6.4 — V1 ChannelPolicy enforcement ✅
 The planned local policy subset is now enforced without a new daemon or transport: reliable Topics create durable per-subscriber deliveries; best-effort Topics create no durable delivery; retained history honors keep-all/keep-last depth while volatile history is empty; TTL removes messages from retained/pending projections and rejects late acknowledgement without deleting audit rows; deadline is a restart-safe read-only projection derived from Topic creation or the last publish. None of these message-routing states infer Agent or Task lifecycle transitions.
 
-### Task 6.5 — In-process wakeup projection
-Add an in-process notification/wakeup mechanism derived from committed delivery state. It is an optimization/projection only; SQLite durable delivery remains authoritative.
+### Task 6.5 — In-process wakeup projection ✅
+Runtime Core now accepts an optional in-process Topic wakeup sink and emits `TopicWakeup` values only after a newly accepted publish command has committed. Reliable wakeups carry the durable `delivery_id`; best-effort wakeups carry no delivery and remain lossy. Command replay emits no duplicate wakeup, listener failures cannot roll back committed message/delivery state, and restart does not replay historical wakeups. `InProcessTopicWakeupHub` stores only live listener bindings; SQLite TopicMessage/TopicDelivery state remains authoritative.
 
 ## Checkpoint D — Mandatory independent audit
 Repeat code/architecture and plan-drift audits before exposing Topic mutation controls in Mission Control or adding a distributed transport.

@@ -169,6 +169,27 @@ Deadline:
 
 History/TTL/deadline projections are restart-safe because they derive only from committed Topic/message state plus current time.
 
+## In-process Topic wakeup projection
+
+Task 6.5 adds an optional in-process wakeup sink that runs only after a new publish command has committed.
+
+A `TopicWakeup` contains:
+- `topic_id`,
+- `message_id`,
+- `subscriber_agent_id`,
+- optional `delivery_id` for reliable delivery.
+
+Rules:
+- wakeups are emitted only for subscribers that were active in the accepted publish transaction,
+- command replay emits no duplicate wakeup,
+- reliable wakeup is only a hint; SQLite TopicDelivery remains authoritative pending/ack state,
+- best-effort wakeup has no durable TopicDelivery and may be lost when no live listener exists,
+- listener/sink failure cannot roll back or invalidate an already-committed publish,
+- a restarted process does not replay historical wakeups automatically,
+- the wakeup hub stores no durable message or lifecycle state.
+
+No Redis/NATS/Zenoh or second transport daemon is introduced.
+
 ## Stable identities
 
 Every durable object has a stable logical id. External executions additionally use a process incarnation id. PID alone is never durable identity.

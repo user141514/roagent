@@ -155,6 +155,14 @@ class TopicDelivery:
 
 
 @dataclass(frozen=True, slots=True)
+class TopicWakeup:
+    topic_id: str
+    message_id: str
+    subscriber_agent_id: str
+    delivery_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class LivelinessLease:
     lease_id: str
     task_id: str
