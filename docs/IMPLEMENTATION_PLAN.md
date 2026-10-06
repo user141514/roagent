@@ -362,17 +362,29 @@ Acceptance:
 - browser owns no Goal lifecycle or completion state,
 - live localhost smoke proves the operator path.
 
-### Checkpoint G — V1.2 Goal audit
+### Checkpoint G — V1.2 Goal audit ✅ PASS / ON_PLAN
 
-Run an independent read-only OMP audit.
+Independent OMP review found no correctness blocker and no plan drift.
 
-Audit must attack:
+Audit coverage included:
 - schema v1→v2 data preservation and rollback,
 - duplicate Goal command replay,
 - missing/stale Goal binding,
-- any automatic Goal completion inference,
+- automatic Goal completion inference,
 - Task/Goal ownership confusion,
 - UI/API bypass,
 - planner/workflow scope leakage.
 
-Do not accept Checkpoint G until executable gates and OMP review are green.
+Independent executable evidence:
+- targeted Goal/API/CLI checks: **29 passed**,
+- full Python suite: **119 passed**,
+- Ruff: clean,
+- strict TypeScript typecheck: passed,
+- Vite production build: passed,
+- diff check: clean.
+
+Live browser evidence is recorded in `audits/GOAL_OPERATOR_SMOKE.md`.
+Independent audit evidence is recorded in `audits/CHECKPOINT_G_STATUS.md`.
+
+The V1.2 first-class Goal intent slice is accepted and complete at its
+stated boundary.
