@@ -245,3 +245,54 @@ Final executable evidence after remediation:
 Evidence is recorded in `audits/CHECKPOINT_E_STATUS.md`.
 
 **RoAgent V1 is accepted and complete at the stated boundary.** Post-V1 work requires a new explicit plan rather than silently expanding this V1 scope.
+
+## Phase 9 — V1.1 stranded-execution reconciliation
+
+Authority: `docs/RUNTIME_V1_1_RECOVERY_SPEC.md`.
+
+This is the first explicit post-V1 slice. It closes the highest-leverage operational gap left by Checkpoint E: a Task can remain safely fenced but indefinitely stranded after an external effect becomes UNKNOWN.
+
+### Task 9.1 — Runtime Core reconciliation command
+
+Add one explicit Runtime Core command for stranded `running` / `cancelling` Tasks.
+
+Acceptance:
+- exact current incarnation required,
+- explicit external-quiescence attestation required,
+- `running -> failed`,
+- `cancelling -> cancelled`,
+- no reconciliation-to-success path,
+- operator attestation is durable and incarnation-bound,
+- claims + leases release transactionally,
+- command replay is idempotent,
+- restart reconstructs the terminal state.
+
+### Task 9.2 — CLI + FastAPI reconciliation surfaces
+
+Expose only the Runtime Core command through thin adapters. Keep generic
+`start/succeed/fail/cancel-confirm` routes absent.
+
+Acceptance:
+- stale incarnation and illegal-state errors are surfaced without side effects,
+- OpenAPI describes the bounded recovery request,
+- CLI requires an explicit quiescence-confirmation flag.
+
+### Task 9.3 — Runtime Inspector reconciliation control
+
+Add a deliberate recovery action to the existing Task inspector. Display the
+current state and incarnation, require explicit confirmation, submit the
+Runtime Core-backed API command, and replace local display state from the
+returned authoritative Task projection.
+
+### Checkpoint F — Post-V1 recovery audit
+
+Run an independent read-only audit after the vertical slice is green.
+
+Audit must attack:
+- stale-incarnation recovery,
+- accidental reconciliation of a live execution,
+- duplicate command replay,
+- resource/lease release atomicity,
+- adapter/UI bypass,
+- any path that can fabricate `succeeded`,
+- scope drift beyond `docs/RUNTIME_V1_1_RECOVERY_SPEC.md`.
