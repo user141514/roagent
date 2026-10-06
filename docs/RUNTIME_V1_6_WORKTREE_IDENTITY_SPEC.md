@@ -1,6 +1,6 @@
 # Runtime V1.6 Canonical Worktree Ownership Specification
 
-Status: post-V1.5 ownership-correctness slice  
+Status: post-V1.5 ownership-correctness slice
 Base: accepted V1.5 pre-dispatch failure semantics at Checkpoint J
 
 ## Objective
@@ -50,14 +50,25 @@ Canonicalization is local-platform filesystem normalization:
 
 - trim surrounding whitespace;
 - expand `~`;
+- require an absolute local path for newly accepted worktree ownership;
 - apply local-platform lexical path normalization;
 - apply platform case normalization;
 - when the path exists, resolve the existing path to absorb supported
   symlink/junction aliases.
 
 A missing final path remains a lexical identity and does not become an
-existence requirement. Relative locator execution semantics are unchanged by
-this slice.
+existence requirement.
+
+Relative worktree locators are not stable ownership identities because their
+physical meaning depends on process CWD. Therefore:
+
+- a new claim against a relative worktree locator is rejected;
+- if an already-active legacy claim refers to a relative worktree locator,
+  Runtime Core treats that physical identity as unknown and conservatively
+  rejects any new worktree claim until the legacy claim is released.
+
+This preserves restart safety without inventing a historical CWD or migrating
+old Resource rows.
 
 The canonical identity is an in-memory acceptance key only. It is not a new
 persistent truth source.
@@ -89,13 +100,13 @@ It must not be exposed as a public product identifier.
 
 The helper must be deterministic within one local runtime host and support:
 
+- absolute-path validation,
 - local-platform separator aliases,
 - `.` and `..` lexical normalization,
 - platform case normalization,
 - existing symlink/junction resolution when the local platform can resolve it.
 
-The helper must not require the final path to exist. Existing relative-locator
-execution semantics are explicitly outside this change.
+The helper must not require the final path to exist.
 
 ## Claim behavior
 
@@ -104,12 +115,15 @@ During `claim_resource` for a worktree Resource:
 1. validate Resource and Task as today;
 2. validate Task is pending;
 3. validate Task has no other active worktree claim;
-4. compute requested canonical worktree identity;
-5. read all active claims for worktree Resources inside the same transaction;
-6. compute each claimed locator's canonical identity;
-7. reject if any active claim has the same canonical identity, even when the
+4. reject the requested Resource if its expanded locator is not absolute;
+5. compute requested canonical worktree identity;
+6. read all active claims for worktree Resources inside the same transaction;
+7. if an active legacy worktree claim has a relative locator, reject the new
+   claim because disjoint physical ownership cannot be proven;
+8. otherwise compute each claimed locator's canonical identity;
+9. reject if any active claim has the same canonical identity, even when the
    `resource_id` differs;
-8. otherwise perform the existing exact ResourceClaim insertion.
+10. otherwise perform the existing exact ResourceClaim insertion.
 
 Conflict returns `ResourceConflictError`.
 
@@ -119,14 +133,17 @@ Conflict returns `ResourceConflictError`.
    actively claimed by two Tasks.
 2. Alias conflict has no side effects on events or claims.
 3. Separator and `.` aliases are covered.
-4. Distinct physical worktrees remain independently claimable.
-5. Exact same Resource conflict remains unchanged.
-6. One Task/two-worktree conflict remains unchanged.
-7. Restart preserves the ownership result because active claims remain durable
-   and canonical comparison is recomputed.
-8. Existing resource-claim tests stay green.
-9. Full Python tests, Ruff and `git diff --check` pass.
-10. Independent OMP audit returns PASS / ON_PLAN before Checkpoint K.
+4. New relative worktree locators cannot be claimed.
+5. A legacy active relative worktree claim conservatively blocks new worktree
+   claims across restart/CWD changes.
+6. Distinct physical worktrees remain independently claimable.
+7. Exact same Resource conflict remains unchanged.
+8. One Task/two-worktree conflict remains unchanged.
+9. Restart preserves the ownership result because absolute active claims are
+   recomputed canonically and relative legacy claims are treated as unknown.
+10. Existing resource-claim tests stay green.
+11. Full Python tests, Ruff and `git diff --check` pass.
+12. Independent OMP audit returns PASS / ON_PLAN before Checkpoint K.
 
 ## Deferred
 

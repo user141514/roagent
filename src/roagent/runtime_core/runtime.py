@@ -81,8 +81,10 @@ def _payload_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
 
 
-def _canonical_worktree_identity(locator: str) -> str:
+def _canonical_worktree_identity(locator: str) -> str | None:
     normalized = os.path.normpath(os.path.expanduser(locator.strip()))
+    if not os.path.isabs(normalized):
+        return None
     path = Path(normalized)
     if path.exists():
         normalized = str(path.resolve(strict=True))
@@ -2033,6 +2035,11 @@ class RuntimeCore:
                     )
 
                 requested_identity = _canonical_worktree_identity(resource["locator"])
+                if requested_identity is None:
+                    raise ResourceConflictError(
+                        f"worktree locator {resource['locator']!r} must be absolute "
+                        "for exclusive ownership"
+                    )
                 active_worktrees = connection.execute(
                     "SELECT claim.claim_id, claim.resource_id, claim.owner_task_id, "
                     "existing_resource.locator "
@@ -2045,10 +2052,15 @@ class RuntimeCore:
                     (resource_id,),
                 ).fetchall()
                 for active_worktree in active_worktrees:
-                    if (
-                        _canonical_worktree_identity(active_worktree["locator"])
-                        == requested_identity
-                    ):
+                    active_identity = _canonical_worktree_identity(
+                        active_worktree["locator"]
+                    )
+                    if active_identity is None:
+                        raise ResourceConflictError(
+                            f"active worktree {active_worktree['resource_id']} has relative "
+                            "locator; physical ownership identity cannot be proven"
+                        )
+                    if active_identity == requested_identity:
                         raise ResourceConflictError(
                             f"physical worktree {resource['locator']!r} is already claimed "
                             f"by {active_worktree['owner_task_id']} via "

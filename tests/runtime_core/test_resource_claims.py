@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 
 import pytest
 
@@ -202,6 +203,95 @@ def test_non_worktree_resources_keep_exact_resource_identity(tmp_path):
 
         assert runtime.list_active_resource_claims(first)[0].owner_task_id == task_a
         assert runtime.list_active_resource_claims(second)[0].owner_task_id == task_b
+
+
+def test_relative_worktree_locator_cannot_be_claimed(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime)
+        task_id = runtime.create_task(
+            command_id="relative-task",
+            agent_id=agent_id,
+            title="relative task",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="relative-resource",
+            kind="worktree",
+            locator="relative/worktree",
+        ).result["resource_id"]
+        before = runtime.list_events()
+
+        with pytest.raises(ResourceConflictError, match="must be absolute"):
+            runtime.claim_resource(
+                command_id="relative-claim",
+                resource_id=resource_id,
+                owner_task_id=task_id,
+            )
+
+        assert runtime.list_events() == before
+        assert runtime.list_active_resource_claims(resource_id) == []
+
+
+def test_legacy_relative_active_claim_blocks_new_worktree_after_cwd_change(
+    tmp_path,
+    monkeypatch,
+):
+    db_path = tmp_path / "runtime.sqlite3"
+    original_worktree = tmp_path / "legacy-worktree"
+    original_worktree.mkdir()
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = _active_agent(runtime)
+        legacy_task = runtime.create_task(
+            command_id="legacy-relative-task",
+            agent_id=agent_id,
+            title="legacy relative task",
+        ).result["task_id"]
+        legacy_resource = runtime.create_resource(
+            command_id="legacy-relative-resource",
+            kind="worktree",
+            locator=str(original_worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="legacy-relative-claim",
+            resource_id=legacy_resource,
+            owner_task_id=legacy_task,
+        )
+
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            "UPDATE resources SET locator = ? WHERE resource_id = ?",
+            ("legacy-worktree", legacy_resource),
+        )
+
+    other_cwd = tmp_path / "different-cwd"
+    other_cwd.mkdir()
+    monkeypatch.chdir(other_cwd)
+
+    with RuntimeCore(db_path) as reopened:
+        task_id = reopened.create_task(
+            command_id="post-restart-task",
+            agent_id=agent_id,
+            title="post restart task",
+        ).result["task_id"]
+        resource_id = reopened.create_resource(
+            command_id="post-restart-resource",
+            kind="worktree",
+            locator=str(original_worktree),
+        ).result["resource_id"]
+        before = reopened.list_events()
+
+        with pytest.raises(ResourceConflictError, match="relative locator"):
+            reopened.claim_resource(
+                command_id="post-restart-claim",
+                resource_id=resource_id,
+                owner_task_id=task_id,
+            )
+
+        assert reopened.list_events() == before
+        assert reopened.list_active_resource_claims(resource_id) == []
+        legacy_claims = reopened.list_active_resource_claims(legacy_resource)
+        assert len(legacy_claims) == 1
+        assert legacy_claims[0].owner_task_id == legacy_task
 
 
 def test_distinct_physical_worktrees_can_be_claimed_independently(tmp_path):
