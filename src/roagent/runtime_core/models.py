@@ -138,6 +138,23 @@ class TopicSubscription:
 
 
 @dataclass(frozen=True, slots=True)
+class TopicMessage:
+    message_id: str
+    topic_id: str
+    payload: dict[str, Any]
+    published_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class TopicDelivery:
+    delivery_id: str
+    message_id: str
+    subscriber_agent_id: str
+    created_at: str
+    acknowledged_at: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class LivelinessLease:
     lease_id: str
     task_id: str

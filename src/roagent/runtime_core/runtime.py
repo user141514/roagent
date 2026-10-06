@@ -30,7 +30,10 @@ from .errors import (
     SubscriptionNotFoundError,
     TaskNotFoundError,
     TopicConflictError,
+    TopicDeliveryNotFoundError,
+    TopicMessageNotFoundError,
     TopicNotFoundError,
+    UnsupportedChannelPolicyError,
 )
 from .models import (
     ActionTask,
@@ -50,6 +53,8 @@ from .models import (
     TaskFeedback,
     TaskState,
     Topic,
+    TopicDelivery,
+    TopicMessage,
     TopicSubscription,
 )
 from .store import SQLiteStore
@@ -487,6 +492,160 @@ class RuntimeCore:
                 subscriber_agent_id=row["subscriber_agent_id"],
                 created_at=row["created_at"],
                 removed_at=row["removed_at"],
+            )
+            for row in rows
+        ]
+
+    def publish_topic(
+        self,
+        *,
+        command_id: str,
+        topic_id: str,
+        payload: dict[str, Any],
+    ) -> CommandReceipt:
+        command_payload = {"payload": payload}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            topic = connection.execute(
+                "SELECT reliability, durability FROM topics WHERE topic_id = ?",
+                (topic_id,),
+            ).fetchone()
+            if topic is None:
+                raise TopicNotFoundError(topic_id)
+            if (
+                topic["reliability"] != ChannelReliability.RELIABLE.value
+                or topic["durability"] != ChannelDurability.RETAINED.value
+            ):
+                raise UnsupportedChannelPolicyError(
+                    f"topic {topic_id} publish requires reliable+retained policy "
+                    "until Task 6.4"
+                )
+
+            subscribers = connection.execute(
+                "SELECT subscriber_agent_id FROM topic_subscriptions "
+                "WHERE topic_id = ? AND removed_at IS NULL "
+                "ORDER BY created_at, subscription_id",
+                (topic_id,),
+            ).fetchall()
+
+            message_id = f"msg_{uuid4().hex}"
+            now = _utc_now()
+            connection.execute(
+                "INSERT INTO topic_messages(message_id, topic_id, payload_json, published_at) "
+                "VALUES (?, ?, ?, ?)",
+                (message_id, topic_id, _canonical_json(payload), now),
+            )
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="topic.message.published",
+                aggregate_type="topic",
+                aggregate_id=topic_id,
+                payload={
+                    "message_id": message_id,
+                    "subscriber_count": len(subscribers),
+                },
+            )
+
+            delivery_ids: list[str] = []
+            for subscriber in subscribers:
+                delivery_id = f"delivery_{uuid4().hex}"
+                delivery_ids.append(delivery_id)
+                connection.execute(
+                    "INSERT INTO topic_deliveries("
+                    "delivery_id, message_id, subscriber_agent_id, created_at, acknowledged_at"
+                    ") VALUES (?, ?, ?, ?, NULL)",
+                    (
+                        delivery_id,
+                        message_id,
+                        subscriber["subscriber_agent_id"],
+                        now,
+                    ),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="topic.delivery.created",
+                    aggregate_type="topic",
+                    aggregate_id=topic_id,
+                    payload={
+                        "delivery_id": delivery_id,
+                        "message_id": message_id,
+                        "subscriber_agent_id": subscriber["subscriber_agent_id"],
+                    },
+                )
+
+            return {
+                "message_id": message_id,
+                "topic_id": topic_id,
+                "subscriber_count": len(subscribers),
+                "delivery_ids": delivery_ids,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="topic.publish",
+            target_id=topic_id,
+            payload=command_payload,
+            effect=effect,
+        )
+
+    def get_topic_message(self, message_id: str) -> TopicMessage:
+        row = self.__store.fetchone(
+            "SELECT message_id, topic_id, payload_json, published_at "
+            "FROM topic_messages WHERE message_id = ?",
+            (message_id,),
+        )
+        if row is None:
+            raise TopicMessageNotFoundError(message_id)
+        value = json.loads(row["payload_json"])
+        if not isinstance(value, dict):
+            raise RuntimeInvariantError(
+                f"topic message {message_id} payload is not a JSON object"
+            )
+        return TopicMessage(
+            message_id=row["message_id"],
+            topic_id=row["topic_id"],
+            payload=value,
+            published_at=row["published_at"],
+        )
+
+    def get_topic_delivery(self, delivery_id: str) -> TopicDelivery:
+        row = self.__store.fetchone(
+            "SELECT delivery_id, message_id, subscriber_agent_id, created_at, "
+            "acknowledged_at FROM topic_deliveries WHERE delivery_id = ?",
+            (delivery_id,),
+        )
+        if row is None:
+            raise TopicDeliveryNotFoundError(delivery_id)
+        return TopicDelivery(
+            delivery_id=row["delivery_id"],
+            message_id=row["message_id"],
+            subscriber_agent_id=row["subscriber_agent_id"],
+            created_at=row["created_at"],
+            acknowledged_at=row["acknowledged_at"],
+        )
+
+    def list_topic_deliveries(self, message_id: str) -> list[TopicDelivery]:
+        if self.__store.fetchone(
+            "SELECT 1 FROM topic_messages WHERE message_id = ?",
+            (message_id,),
+        ) is None:
+            raise TopicMessageNotFoundError(message_id)
+        rows = self.__store.fetchall(
+            "SELECT delivery_id, message_id, subscriber_agent_id, created_at, "
+            "acknowledged_at FROM topic_deliveries "
+            "WHERE message_id = ? ORDER BY created_at, delivery_id",
+            (message_id,),
+        )
+        return [
+            TopicDelivery(
+                delivery_id=row["delivery_id"],
+                message_id=row["message_id"],
+                subscriber_agent_id=row["subscriber_agent_id"],
+                created_at=row["created_at"],
+                acknowledged_at=row["acknowledged_at"],
             )
             for row in rows
         ]

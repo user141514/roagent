@@ -49,6 +49,18 @@ class SubscriptionConflictError(RuntimeCoreError):
     """A duplicate active Topic subscription already exists."""
 
 
+class UnsupportedChannelPolicyError(RuntimeCoreError):
+    """A Topic policy exists but its delivery semantics are not implemented yet."""
+
+
+class TopicMessageNotFoundError(RuntimeCoreError):
+    """A requested Topic message does not exist."""
+
+
+class TopicDeliveryNotFoundError(RuntimeCoreError):
+    """A requested Topic delivery does not exist."""
+
+
 class LeaseNotFoundError(RuntimeCoreError):
     """A requested liveliness lease does not exist."""
 

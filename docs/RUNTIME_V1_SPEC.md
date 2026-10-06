@@ -103,6 +103,27 @@ Invariant: at most one active subscription exists for a given `(topic_id, subscr
 
 Task 6.1 creates no message, delivery, acknowledgement or wakeup state.
 
+## Reliable retained Topic publish
+
+Task 6.2 introduces the first delivery effect only for Topics whose policy is both `reliable` and `retained`. Other policy combinations are rejected until Task 6.4 owns their actual semantics.
+
+One accepted `publish_topic` command transactionally creates:
+- one durable `TopicMessage` with stable `message_id`, Topic identity, JSON payload and `published_at`,
+- one durable `TopicDelivery` for every active subscription observed in the same Runtime Core transaction,
+- append-only events explaining the accepted publish and fan-out.
+
+Each delivery has stable `delivery_id`, `message_id`, `subscriber_agent_id`, `created_at`, and a nullable `acknowledged_at` reserved for Task 6.3.
+
+Invariants:
+- command-id replay returns the original message/delivery receipt and creates no duplicate fan-out,
+- each `(message_id, subscriber_agent_id)` has at most one delivery,
+- inactive/historical subscriptions receive no new delivery,
+- zero-subscriber publish still creates the retained message,
+- message/delivery state never mutates Agent or Task lifecycle state,
+- no in-process wakeup is authoritative; Task 6.5 may later derive wakeups from committed delivery state.
+
+Task 6.2 does not acknowledge, consume, expire, drop or retry deliveries.
+
 ## Stable identities
 
 Every durable object has a stable logical id. External executions additionally use a process incarnation id. PID alone is never durable identity.

@@ -182,8 +182,8 @@ The remaining first-class V1 kernel primitive is local Topic / Channel messaging
 ### Task 6.1 — Topic identity, policy and declared subscriptions ✅
 Runtime Core now owns stable Topic identity, unique names, payload-schema identifiers, explicit V1 ChannelPolicy metadata and durable ManagedAgent subscriptions. At most one active subscription exists per Topic/Agent pair; unsubscribe preserves history and allows later resubscribe. All mutations use the existing command/receipt/event transaction gate, and subscription state never mutates Agent or Task lifecycle state. No message/delivery/wakeup state exists yet.
 
-### Task 6.2 — Reliable retained publish + per-subscriber delivery
-Publishing is a Runtime Core command. One accepted publish creates one durable message plus one delivery for every active declared subscriber. Command replay must not duplicate the message or fan-out deliveries.
+### Task 6.2 — Reliable retained publish + per-subscriber delivery ✅
+Publishing is now a Runtime Core command for `reliable + retained` Topics. One accepted publish transactionally creates one durable TopicMessage plus one TopicDelivery for every active declared subscriber observed in the same transaction. Command replay returns the original message/delivery ids and never duplicates fan-out; inactive historical subscriptions are excluded, and zero-subscriber publish still retains the message. Unsupported best-effort/volatile semantics fail closed until Task 6.4.
 
 ### Task 6.3 — Delivery acknowledgement + restart semantics
 Add idempotent per-delivery acknowledgement/consumption and prove pending/acknowledged delivery state reconstructs after restart without changing Task lifecycle state.

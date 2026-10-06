@@ -109,6 +109,32 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_topic_subscriptions_one_active
 CREATE INDEX IF NOT EXISTS idx_topic_subscriptions_topic
     ON topic_subscriptions(topic_id, created_at);
 
+CREATE TABLE IF NOT EXISTS topic_messages (
+    message_id TEXT PRIMARY KEY,
+    topic_id TEXT NOT NULL REFERENCES topics(topic_id),
+    payload_json TEXT NOT NULL,
+    published_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_topic_messages_topic
+    ON topic_messages(topic_id, published_at);
+
+CREATE TABLE IF NOT EXISTS topic_deliveries (
+    delivery_id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES topic_messages(message_id),
+    subscriber_agent_id TEXT NOT NULL REFERENCES agents(agent_id),
+    created_at TEXT NOT NULL,
+    acknowledged_at TEXT,
+    UNIQUE(message_id, subscriber_agent_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_topic_deliveries_message
+    ON topic_deliveries(message_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_topic_deliveries_subscriber_pending
+    ON topic_deliveries(subscriber_agent_id, created_at)
+    WHERE acknowledged_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS liveliness_leases (
     lease_id TEXT PRIMARY KEY,
     task_id TEXT NOT NULL REFERENCES tasks(task_id),
