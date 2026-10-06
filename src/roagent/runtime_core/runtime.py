@@ -1077,6 +1077,159 @@ class RuntimeCore:
             effect=effect,
         )
 
+    def reconcile_stranded_task(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        incarnation_id: str,
+        external_effect_quiescent: bool,
+        reason: str,
+    ) -> CommandReceipt:
+        if external_effect_quiescent is not True:
+            raise ValueError("external_effect_quiescent must be true")
+        if not isinstance(incarnation_id, str) or not incarnation_id:
+            raise ValueError("incarnation_id must be a non-empty string")
+        normalized_reason = reason.strip()
+        if not normalized_reason:
+            raise ValueError("reason must be non-empty")
+
+        payload = {
+            "incarnation_id": incarnation_id,
+            "external_effect_quiescent": True,
+            "reason": normalized_reason,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task_row = connection.execute(
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(task_id)
+
+            state = TaskState(task_row["state"])
+            if state not in {TaskState.RUNNING, TaskState.CANCELLING}:
+                raise InvalidTransitionError(
+                    f"cannot reconcile {task_id}: task state is {state.value}"
+                )
+
+            current_incarnation_id = task_row["incarnation_id"]
+            if current_incarnation_id != incarnation_id:
+                raise EvidenceError(
+                    f"reconciliation execution {incarnation_id!r} does not match active "
+                    f"execution {current_incarnation_id!r} for task {task_id}"
+                )
+
+            next_state = (
+                TaskState.FAILED
+                if state is TaskState.RUNNING
+                else TaskState.CANCELLED
+            )
+            observation_id = f"obs_{uuid4().hex}"
+            now = _utc_now()
+            observation_value = {
+                "external_effect_quiescent": True,
+                "reason": normalized_reason,
+            }
+            connection.execute(
+                "INSERT INTO observations("
+                "observation_id, classification, source, kind, subject_id, incarnation_id, "
+                "value_json, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    observation_id,
+                    ObservationClass.REPORTED.value,
+                    "operator",
+                    "operator.external_effect_quiescent",
+                    task_id,
+                    incarnation_id,
+                    _canonical_json(observation_value),
+                    now,
+                ),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="observation.recorded",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "observation_id": observation_id,
+                    "classification": ObservationClass.REPORTED.value,
+                    "source": "operator",
+                    "kind": "operator.external_effect_quiescent",
+                    "incarnation_id": incarnation_id,
+                },
+            )
+
+            connection.execute(
+                "UPDATE tasks SET state = ?, evidence_observation_id = ?, updated_at = ? "
+                "WHERE task_id = ?",
+                (next_state.value, observation_id, now, task_id),
+            )
+
+            active_claims = connection.execute(
+                "SELECT claim_id, resource_id FROM resource_claims "
+                "WHERE owner_task_id = ? AND released_at IS NULL ORDER BY acquired_at",
+                (task_id,),
+            ).fetchall()
+            for claim in active_claims:
+                connection.execute(
+                    "UPDATE resource_claims SET released_at = ? WHERE claim_id = ?",
+                    (now, claim["claim_id"]),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="resource.claim.released",
+                    aggregate_type="resource",
+                    aggregate_id=claim["resource_id"],
+                    payload={
+                        "claim_id": claim["claim_id"],
+                        "owner_task_id": task_id,
+                    },
+                )
+
+            self._release_task_liveliness_leases(
+                connection,
+                command_id=command_id,
+                task_id=task_id,
+                released_at=now,
+            )
+
+            terminal_event = (
+                "task.failed"
+                if next_state is TaskState.FAILED
+                else "task.cancelled"
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type=terminal_event,
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "from": state.value,
+                    "to": next_state.value,
+                    "evidence_observation_id": observation_id,
+                    "reason": "operator_reconciliation",
+                },
+            )
+            return {
+                "task_id": task_id,
+                "state": next_state.value,
+                "incarnation_id": incarnation_id,
+                "evidence_observation_id": observation_id,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.reconcile.stranded",
+            target_id=task_id,
+            payload=payload,
+            effect=effect,
+        )
+
     def record_task_feedback(
         self,
         *,

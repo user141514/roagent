@@ -252,7 +252,7 @@ Authority: `docs/RUNTIME_V1_1_RECOVERY_SPEC.md`.
 
 This is the first explicit post-V1 slice. It closes the highest-leverage operational gap left by Checkpoint E: a Task can remain safely fenced but indefinitely stranded after an external effect becomes UNKNOWN.
 
-### Task 9.1 — Runtime Core reconciliation command
+### Task 9.1 — Runtime Core reconciliation command ✅
 
 Add one explicit Runtime Core command for stranded `running` / `cancelling` Tasks.
 
