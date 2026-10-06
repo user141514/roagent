@@ -30,11 +30,11 @@ from .errors import (
     SubscriptionNotFoundError,
     TaskNotFoundError,
     TopicConflictError,
+    TopicDeliveryExpiredError,
     TopicDeliveryNotFoundError,
     TopicDeliveryOwnershipError,
     TopicMessageNotFoundError,
     TopicNotFoundError,
-    UnsupportedChannelPolicyError,
 )
 from .models import (
     ActionTask,
@@ -90,6 +90,19 @@ def _lease_expiry(now: str, ttl_seconds: float) -> str:
 
 def _lease_is_expired(*, expires_at: str, now: str) -> bool:
     return datetime.fromisoformat(now) >= datetime.fromisoformat(expires_at)
+
+
+def _elapsed_limit_reached(
+    *,
+    baseline_at: str,
+    seconds: float | None,
+    now: str,
+) -> bool:
+    if seconds is None:
+        return False
+    return datetime.fromisoformat(now) >= (
+        datetime.fromisoformat(baseline_at) + timedelta(seconds=float(seconds))
+    )
 
 
 class RuntimeCore:
@@ -513,14 +526,6 @@ class RuntimeCore:
             ).fetchone()
             if topic is None:
                 raise TopicNotFoundError(topic_id)
-            if (
-                topic["reliability"] != ChannelReliability.RELIABLE.value
-                or topic["durability"] != ChannelDurability.RETAINED.value
-            ):
-                raise UnsupportedChannelPolicyError(
-                    f"topic {topic_id} publish requires reliable+retained policy "
-                    "until Task 6.4"
-                )
 
             subscribers = connection.execute(
                 "SELECT subscriber_agent_id FROM topic_subscriptions "
@@ -546,36 +551,40 @@ class RuntimeCore:
                 payload={
                     "message_id": message_id,
                     "subscriber_count": len(subscribers),
+                    "reliability": topic["reliability"],
+                    "durability": topic["durability"],
                 },
             )
 
             delivery_ids: list[str] = []
-            for subscriber in subscribers:
-                delivery_id = f"delivery_{uuid4().hex}"
-                delivery_ids.append(delivery_id)
-                connection.execute(
-                    "INSERT INTO topic_deliveries("
-                    "delivery_id, message_id, subscriber_agent_id, created_at, acknowledged_at"
-                    ") VALUES (?, ?, ?, ?, NULL)",
-                    (
-                        delivery_id,
-                        message_id,
-                        subscriber["subscriber_agent_id"],
-                        now,
-                    ),
-                )
-                self._append_event(
-                    connection,
-                    command_id=command_id,
-                    event_type="topic.delivery.created",
-                    aggregate_type="topic",
-                    aggregate_id=topic_id,
-                    payload={
-                        "delivery_id": delivery_id,
-                        "message_id": message_id,
-                        "subscriber_agent_id": subscriber["subscriber_agent_id"],
-                    },
-                )
+            if topic["reliability"] == ChannelReliability.RELIABLE.value:
+                for subscriber in subscribers:
+                    delivery_id = f"delivery_{uuid4().hex}"
+                    delivery_ids.append(delivery_id)
+                    connection.execute(
+                        "INSERT INTO topic_deliveries("
+                        "delivery_id, message_id, subscriber_agent_id, created_at, "
+                        "acknowledged_at"
+                        ") VALUES (?, ?, ?, ?, NULL)",
+                        (
+                            delivery_id,
+                            message_id,
+                            subscriber["subscriber_agent_id"],
+                            now,
+                        ),
+                    )
+                    self._append_event(
+                        connection,
+                        command_id=command_id,
+                        event_type="topic.delivery.created",
+                        aggregate_type="topic",
+                        aggregate_id=topic_id,
+                        payload={
+                            "delivery_id": delivery_id,
+                            "message_id": message_id,
+                            "subscriber_agent_id": subscriber["subscriber_agent_id"],
+                        },
+                    )
 
             return {
                 "message_id": message_id,
@@ -610,6 +619,89 @@ class RuntimeCore:
             topic_id=row["topic_id"],
             payload=value,
             published_at=row["published_at"],
+        )
+
+    def list_retained_topic_messages(self, topic_id: str) -> list[TopicMessage]:
+        topic = self.__store.fetchone(
+            "SELECT durability, history, depth, ttl_seconds "
+            "FROM topics WHERE topic_id = ?",
+            (topic_id,),
+        )
+        if topic is None:
+            raise TopicNotFoundError(topic_id)
+        if topic["durability"] != ChannelDurability.RETAINED.value:
+            return []
+
+        try:
+            history = ChannelHistory(topic["history"])
+            depth = int(topic["depth"])
+            ttl_seconds = (
+                None if topic["ttl_seconds"] is None else float(topic["ttl_seconds"])
+            )
+        except (TypeError, ValueError) as error:
+            raise RuntimeInvariantError(
+                f"topic {topic_id} has invalid durable history policy"
+            ) from error
+
+        now = _utc_now()
+        rows = self.__store.fetchall(
+            "SELECT message_id, topic_id, payload_json, published_at "
+            "FROM topic_messages WHERE topic_id = ? "
+            "ORDER BY published_at, message_id",
+            (topic_id,),
+        )
+        messages: list[TopicMessage] = []
+        for row in rows:
+            if _elapsed_limit_reached(
+                baseline_at=row["published_at"],
+                seconds=ttl_seconds,
+                now=now,
+            ):
+                continue
+            value = json.loads(row["payload_json"])
+            if not isinstance(value, dict):
+                raise RuntimeInvariantError(
+                    f"topic message {row['message_id']} payload is not a JSON object"
+                )
+            messages.append(
+                TopicMessage(
+                    message_id=row["message_id"],
+                    topic_id=row["topic_id"],
+                    payload=value,
+                    published_at=row["published_at"],
+                )
+            )
+
+        if history is ChannelHistory.KEEP_LAST:
+            return messages[-depth:]
+        return messages
+
+    def is_topic_deadline_missed(self, topic_id: str) -> bool:
+        topic = self.__store.fetchone(
+            "SELECT created_at, deadline_seconds FROM topics WHERE topic_id = ?",
+            (topic_id,),
+        )
+        if topic is None:
+            raise TopicNotFoundError(topic_id)
+        if topic["deadline_seconds"] is None:
+            return False
+        try:
+            deadline_seconds = float(topic["deadline_seconds"])
+        except (TypeError, ValueError) as error:
+            raise RuntimeInvariantError(
+                f"topic {topic_id} has invalid durable deadline policy"
+            ) from error
+
+        latest = self.__store.fetchone(
+            "SELECT published_at FROM topic_messages WHERE topic_id = ? "
+            "ORDER BY published_at DESC, message_id DESC LIMIT 1",
+            (topic_id,),
+        )
+        baseline_at = topic["created_at"] if latest is None else latest["published_at"]
+        return _elapsed_limit_reached(
+            baseline_at=baseline_at,
+            seconds=deadline_seconds,
+            now=_utc_now(),
         )
 
     def get_topic_delivery(self, delivery_id: str) -> TopicDelivery:
@@ -663,9 +755,11 @@ class RuntimeCore:
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             row = connection.execute(
                 "SELECT delivery.message_id, delivery.subscriber_agent_id, "
-                "delivery.acknowledged_at, message.topic_id "
+                "delivery.acknowledged_at, message.topic_id, message.published_at, "
+                "topic.ttl_seconds "
                 "FROM topic_deliveries AS delivery "
                 "JOIN topic_messages AS message ON message.message_id = delivery.message_id "
+                "JOIN topics AS topic ON topic.topic_id = message.topic_id "
                 "WHERE delivery.delivery_id = ?",
                 (delivery_id,),
             ).fetchone()
@@ -686,6 +780,18 @@ class RuntimeCore:
                 }
 
             now = _utc_now()
+            ttl_seconds = (
+                None if row["ttl_seconds"] is None else float(row["ttl_seconds"])
+            )
+            if _elapsed_limit_reached(
+                baseline_at=row["published_at"],
+                seconds=ttl_seconds,
+                now=now,
+            ):
+                raise TopicDeliveryExpiredError(
+                    f"delivery {delivery_id} expired under Topic TTL"
+                )
+
             connection.execute(
                 "UPDATE topic_deliveries SET acknowledged_at = ? WHERE delivery_id = ?",
                 (now, delivery_id),
@@ -729,22 +835,39 @@ class RuntimeCore:
         ) is None:
             raise AgentNotFoundError(subscriber_agent_id)
         rows = self.__store.fetchall(
-            "SELECT delivery_id, message_id, subscriber_agent_id, created_at, "
-            "acknowledged_at FROM topic_deliveries "
-            "WHERE subscriber_agent_id = ? AND acknowledged_at IS NULL "
-            "ORDER BY created_at, delivery_id",
+            "SELECT delivery.delivery_id, delivery.message_id, "
+            "delivery.subscriber_agent_id, delivery.created_at, "
+            "delivery.acknowledged_at, message.published_at, topic.ttl_seconds "
+            "FROM topic_deliveries AS delivery "
+            "JOIN topic_messages AS message ON message.message_id = delivery.message_id "
+            "JOIN topics AS topic ON topic.topic_id = message.topic_id "
+            "WHERE delivery.subscriber_agent_id = ? "
+            "AND delivery.acknowledged_at IS NULL "
+            "ORDER BY delivery.created_at, delivery.delivery_id",
             (subscriber_agent_id,),
         )
-        return [
-            TopicDelivery(
-                delivery_id=row["delivery_id"],
-                message_id=row["message_id"],
-                subscriber_agent_id=row["subscriber_agent_id"],
-                created_at=row["created_at"],
-                acknowledged_at=row["acknowledged_at"],
+        now = _utc_now()
+        pending: list[TopicDelivery] = []
+        for row in rows:
+            ttl_seconds = (
+                None if row["ttl_seconds"] is None else float(row["ttl_seconds"])
             )
-            for row in rows
-        ]
+            if _elapsed_limit_reached(
+                baseline_at=row["published_at"],
+                seconds=ttl_seconds,
+                now=now,
+            ):
+                continue
+            pending.append(
+                TopicDelivery(
+                    delivery_id=row["delivery_id"],
+                    message_id=row["message_id"],
+                    subscriber_agent_id=row["subscriber_agent_id"],
+                    created_at=row["created_at"],
+                    acknowledged_at=row["acknowledged_at"],
+                )
+            )
+        return pending
 
     # ------------------------------------------------------------------
     # ActionTask lifecycle

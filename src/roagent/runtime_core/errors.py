@@ -49,10 +49,6 @@ class SubscriptionConflictError(RuntimeCoreError):
     """A duplicate active Topic subscription already exists."""
 
 
-class UnsupportedChannelPolicyError(RuntimeCoreError):
-    """A Topic policy exists but its delivery semantics are not implemented yet."""
-
-
 class TopicMessageNotFoundError(RuntimeCoreError):
     """A requested Topic message does not exist."""
 
@@ -63,6 +59,10 @@ class TopicDeliveryNotFoundError(RuntimeCoreError):
 
 class TopicDeliveryOwnershipError(RuntimeCoreError):
     """A delivery acknowledgement does not match the bound subscriber."""
+
+
+class TopicDeliveryExpiredError(RuntimeCoreError):
+    """A Topic delivery is past the Topic TTL and no longer consumable."""
 
 
 class LeaseNotFoundError(RuntimeCoreError):

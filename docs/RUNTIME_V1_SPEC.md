@@ -141,6 +141,34 @@ Rules:
 
 Task 6.3 does not implement policy expiry, retry scheduling, delivery deletion or wakeups.
 
+## V1 ChannelPolicy enforcement
+
+Task 6.4 gives the persisted ChannelPolicy concrete local semantics while keeping SQLite/event history as the audit substrate.
+
+Reliability:
+- `reliable`: publish creates durable per-subscriber TopicDeliveries, so pending work survives restart until acknowledgement or expiry,
+- `best_effort`: publish creates no durable TopicDelivery; Task 6.5 may notify currently-live subscribers through an in-process wakeup projection.
+
+Durability/history:
+- `retained + keep_all`: the retained-history projection exposes every unexpired message,
+- `retained + keep_last`: the retained-history projection exposes at most the newest `depth` unexpired messages,
+- `volatile`: the retained-history projection is empty.
+
+Physical SQLite message/event rows may remain as black-box audit evidence even when the channel is `volatile`; storage for audit is not channel retention or late-subscriber delivery authority.
+
+TTL:
+- an unexpired message is eligible for retained history and reliable pending delivery,
+- after `published_at + ttl_seconds`, the message is excluded from retained history and its deliveries are excluded from pending work,
+- acknowledgement after TTL expiry is rejected,
+- Task 6.4 does not physically delete expired audit rows.
+
+Deadline:
+- if `deadline_seconds` is null, deadline is never missed,
+- otherwise the deadline projection compares current time to the most recent publish, or Topic creation time before the first publish,
+- deadline status is derived/read-only and never changes Agent or Task lifecycle state.
+
+History/TTL/deadline projections are restart-safe because they derive only from committed Topic/message state plus current time.
+
 ## Stable identities
 
 Every durable object has a stable logical id. External executions additionally use a process incarnation id. PID alone is never durable identity.

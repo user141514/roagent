@@ -2,11 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from roagent.runtime_core.errors import (
-    CommandConflictError,
-    TopicNotFoundError,
-    UnsupportedChannelPolicyError,
-)
+from roagent.runtime_core.errors import CommandConflictError, TopicNotFoundError
 from roagent.runtime_core.models import (
     AgentState,
     ChannelDurability,
@@ -199,47 +195,6 @@ def test_zero_subscriber_publish_still_retains_message(tmp_path):
         message = runtime.get_topic_message(receipt.result["message_id"])
         assert message.payload == {"value": "retained"}
         assert runtime.list_topic_deliveries(message.message_id) == []
-
-
-@pytest.mark.parametrize(
-    "policy",
-    [
-        ChannelPolicy(
-            reliability=ChannelReliability.BEST_EFFORT,
-            durability=ChannelDurability.RETAINED,
-            history=ChannelHistory.KEEP_LAST,
-            depth=10,
-        ),
-        ChannelPolicy(
-            reliability=ChannelReliability.RELIABLE,
-            durability=ChannelDurability.VOLATILE,
-            history=ChannelHistory.KEEP_LAST,
-            depth=10,
-        ),
-    ],
-)
-def test_publish_rejects_policy_semantics_not_implemented_until_task_6_4(
-    tmp_path,
-    policy,
-):
-    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
-        topic_id = _topic(
-            runtime,
-            suffix=policy.reliability.value + policy.durability.value,
-            policy=policy,
-        )
-
-        with pytest.raises(UnsupportedChannelPolicyError):
-            runtime.publish_topic(
-                command_id="publish-unsupported",
-                topic_id=topic_id,
-                payload={"value": 1},
-            )
-
-        event_types = [
-            event.event_type for event in runtime.list_events(aggregate_id=topic_id)
-        ]
-        assert event_types == ["topic.created"]
 
 
 def test_publish_requires_existing_topic(tmp_path):
