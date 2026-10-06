@@ -4,6 +4,7 @@ import { createRuntimeClient } from "./runtime-client/client";
 import type { components } from "./runtime-client/schema";
 
 type GoalView = components["schemas"]["GoalView"];
+type ArtifactView = components["schemas"]["ArtifactView"];
 type TaskView = components["schemas"]["TaskView"];
 type EventView = components["schemas"]["EventView"];
 type CommandReceiptView = components["schemas"]["CommandReceiptView"];
@@ -53,6 +54,17 @@ export function App() {
   const [taskActionMessage, setTaskActionMessage] = useState("");
   const [reconcileReason, setReconcileReason] = useState("");
   const [reconcileConfirmed, setReconcileConfirmed] = useState(false);
+
+  const [artifactTaskId, setArtifactTaskId] = useState("");
+  const [artifactName, setArtifactName] = useState("report.md");
+  const [artifactKind, setArtifactKind] = useState("file");
+  const [artifactLocator, setArtifactLocator] = useState("E:/worktree/report.md");
+  const [artifactId, setArtifactId] = useState("");
+  const [artifact, setArtifact] = useState<ArtifactView | null>(null);
+  const [taskArtifacts, setTaskArtifacts] = useState<ArtifactView[]>([]);
+  const [artifactMutation, setArtifactMutation] =
+    useState<CommandReceiptView | null>(null);
+  const [artifactError, setArtifactError] = useState("");
 
   const [aggregateId, setAggregateId] = useState("");
   const [events, setEvents] = useState<EventView[]>([]);
@@ -281,6 +293,94 @@ export function App() {
     setReconcileReason("");
     setReconcileConfirmed(false);
     setTaskActionMessage("Reconciliation completed and authoritative task state refreshed.");
+  }
+
+  async function loadTaskArtifacts(id: string) {
+    const { data, error } = await client.GET("/tasks/{task_id}/artifacts", {
+      params: { path: { task_id: id } },
+    });
+    if (error) {
+      setArtifactError(errorText(error));
+      setTaskArtifacts([]);
+      return;
+    }
+    setTaskArtifacts(data ?? []);
+  }
+
+  async function createArtifact(event: FormEvent) {
+    event.preventDefault();
+    setArtifactError("");
+    setArtifactMutation(null);
+
+    const taskId = artifactTaskId.trim();
+    const name = artifactName.trim();
+    const kind = artifactKind.trim();
+    const locator = artifactLocator.trim();
+    if (!taskId || !name || !kind || !locator) {
+      setArtifactError("Task id, Artifact name, kind and locator are required.");
+      return;
+    }
+
+    const { data, error } = await client.POST("/artifacts", {
+      body: {
+        task_id: taskId,
+        name,
+        kind,
+        locator,
+      },
+    });
+    if (error) {
+      setArtifactError(errorText(error));
+      return;
+    }
+
+    setArtifactMutation(data ?? null);
+    const createdId = data?.result.artifact_id;
+    if (typeof createdId === "string") {
+      setArtifactId(createdId);
+      const shown = await client.GET("/artifacts/{artifact_id}", {
+        params: { path: { artifact_id: createdId } },
+      });
+      if (shown.error) {
+        setArtifactError(errorText(shown.error));
+      } else {
+        setArtifact(shown.data ?? null);
+      }
+      await loadTaskArtifacts(taskId);
+    }
+  }
+
+  async function inspectArtifact(event: FormEvent) {
+    event.preventDefault();
+    setArtifactError("");
+
+    const id = artifactId.trim();
+    if (!id) {
+      setArtifactError("Enter an artifact id.");
+      return;
+    }
+
+    const { data, error } = await client.GET("/artifacts/{artifact_id}", {
+      params: { path: { artifact_id: id } },
+    });
+    if (error) {
+      setArtifactError(errorText(error));
+      setArtifact(null);
+      return;
+    }
+    setArtifact(data ?? null);
+  }
+
+  async function inspectTaskArtifacts(event: FormEvent) {
+    event.preventDefault();
+    setArtifactError("");
+
+    const id = artifactTaskId.trim();
+    if (!id) {
+      setArtifactError("Enter a task id.");
+      return;
+    }
+    await loadTaskArtifacts(id);
   }
 
   async function loadEvents(event: FormEvent) {
@@ -651,6 +751,102 @@ export function App() {
             <JsonBlock value={task} />
           </>
         ) : null}
+      </section>
+
+      <section>
+        <h2>Artifact</h2>
+        <p className="hint">
+          Artifact is a durable output reference only. Registration does not
+          prove the locator exists, own the file, or complete the Task.
+        </p>
+
+        <h3>Register artifact reference</h3>
+        <form className="form-grid" onSubmit={createArtifact}>
+          <input
+            aria-label="Artifact task id"
+            value={artifactTaskId}
+            onChange={(event) => setArtifactTaskId(event.target.value)}
+            placeholder="task_..."
+          />
+          <input
+            aria-label="Artifact name"
+            value={artifactName}
+            onChange={(event) => setArtifactName(event.target.value)}
+            placeholder="report.md"
+          />
+          <input
+            aria-label="Artifact kind"
+            value={artifactKind}
+            onChange={(event) => setArtifactKind(event.target.value)}
+            placeholder="file"
+          />
+          <input
+            aria-label="Artifact locator"
+            value={artifactLocator}
+            onChange={(event) => setArtifactLocator(event.target.value)}
+            placeholder="E:/worktree/report.md"
+          />
+          <button type="submit">Register artifact</button>
+        </form>
+
+        <div className="two-column">
+          <div>
+            <h3>Inspect artifact</h3>
+            <form onSubmit={inspectArtifact}>
+              <input
+                aria-label="Artifact id"
+                value={artifactId}
+                onChange={(event) => setArtifactId(event.target.value)}
+                placeholder="artifact_..."
+              />
+              <button type="submit">Inspect artifact</button>
+            </form>
+          </div>
+          <div>
+            <h3>Task Artifacts</h3>
+            <form onSubmit={inspectTaskArtifacts}>
+              <button type="submit">Load task artifacts</button>
+            </form>
+          </div>
+        </div>
+
+        {artifactError ? <p className="error">{artifactError}</p> : null}
+        {artifactMutation ? (
+          <div className="result-block">
+            <h3>Last Artifact mutation</h3>
+            <JsonBlock value={artifactMutation} />
+          </div>
+        ) : null}
+        <div className="two-column">
+          <div>
+            <h3>Artifact projection</h3>
+            {artifact ? (
+              <JsonBlock value={artifact} />
+            ) : (
+              <p className="hint">No Artifact selected.</p>
+            )}
+          </div>
+          <div>
+            <h3>Task Artifact references</h3>
+            {taskArtifacts.length ? (
+              <ul className="plain-list">
+                {taskArtifacts.map((item) => (
+                  <li key={item.artifact_id}>
+                    <span>
+                      <code>{item.artifact_id}</code>
+                      <small>
+                        {item.name} · {item.kind}
+                      </small>
+                    </span>
+                    <code>{item.locator}</code>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">No Artifact references loaded for this Task.</p>
+            )}
+          </div>
+        </div>
       </section>
 
       <section>

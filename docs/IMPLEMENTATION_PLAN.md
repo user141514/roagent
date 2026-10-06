@@ -435,7 +435,7 @@ Acceptance:
 - no content upload/download, filesystem discovery or provenance surface leaks
   in.
 
-### Task 11.4 — Minimal Runtime Inspector Artifact panel
+### Task 11.4 — Minimal Runtime Inspector Artifact panel ✅
 
 Add a compact Artifact panel using only the generated Runtime API.
 

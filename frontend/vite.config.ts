@@ -10,6 +10,7 @@ const proxy = {
 const runtimeProxy = {
   "/health": proxy,
   "/agents": proxy,
+  "/artifacts": proxy,
   "/goals": proxy,
   "/tasks": proxy,
   "/leases": proxy,
