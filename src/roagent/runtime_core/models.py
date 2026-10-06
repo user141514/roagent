@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -27,6 +28,52 @@ class ObservationClass(StrEnum):
     OBSERVED = "observed"
     REPORTED = "reported"
     INFERRED = "inferred"
+
+
+class ChannelReliability(StrEnum):
+    RELIABLE = "reliable"
+    BEST_EFFORT = "best_effort"
+
+
+class ChannelDurability(StrEnum):
+    RETAINED = "retained"
+    VOLATILE = "volatile"
+
+
+class ChannelHistory(StrEnum):
+    KEEP_LAST = "keep_last"
+    KEEP_ALL = "keep_all"
+
+
+@dataclass(frozen=True, slots=True)
+class ChannelPolicy:
+    reliability: ChannelReliability
+    durability: ChannelDurability
+    history: ChannelHistory
+    depth: int
+    ttl_seconds: float | None = None
+    deadline_seconds: float | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.reliability, ChannelReliability):
+            raise ValueError("reliability must be a ChannelReliability")
+        if not isinstance(self.durability, ChannelDurability):
+            raise ValueError("durability must be a ChannelDurability")
+        if not isinstance(self.history, ChannelHistory):
+            raise ValueError("history must be a ChannelHistory")
+        if isinstance(self.depth, bool) or not isinstance(self.depth, int) or self.depth <= 0:
+            raise ValueError("depth must be a positive integer")
+        for field_name in ("ttl_seconds", "deadline_seconds"):
+            value = getattr(self, field_name)
+            if value is None:
+                continue
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or value <= 0
+            ):
+                raise ValueError(f"{field_name} must be a positive finite number or null")
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +117,24 @@ class ResourceBinding:
     kind: str
     locator: str
     acquired_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class Topic:
+    topic_id: str
+    name: str
+    payload_schema: str
+    policy: ChannelPolicy
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class TopicSubscription:
+    subscription_id: str
+    topic_id: str
+    subscriber_agent_id: str
+    created_at: str
+    removed_at: str | None
 
 
 @dataclass(frozen=True, slots=True)

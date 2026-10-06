@@ -69,7 +69,39 @@ V1 first-class primitives:
 8. Event
 9. Supervisor
 
-The first vertical slice implements 1, 2, 4, 6, 7, 8, plus a minimal Supervisor and FakeAgentAdapter. Topic and Lease come after the first restart-safe slice.
+The first vertical slice implements 1, 2, 4, 6, 7, 8, plus a minimal Supervisor and FakeAgentAdapter. Lease is now implemented. Topic / Channel is the remaining first-class V1 kernel primitive.
+
+## Topic / Channel identity and policy
+
+Task 6.1 introduces only durable Topic identity, policy metadata and declared subscriptions. Publish/delivery semantics come later in Phase 6.
+
+A Topic has:
+- stable `topic_id`,
+- unique human-readable `name`,
+- non-empty `payload_schema` identifier/version such as `review.verdict/v1`,
+- one explicit `ChannelPolicy`,
+- `created_at`.
+
+The V1 ChannelPolicy value object contains:
+- `reliability`: `reliable | best_effort`,
+- `durability`: `retained | volatile`,
+- `history`: `keep_last | keep_all`,
+- positive integer `depth`,
+- optional positive finite `ttl_seconds`,
+- optional positive finite `deadline_seconds`.
+
+Task 6.1 validates and persists those values but does not yet enforce delivery behavior; Task 6.4 owns policy enforcement.
+
+A declared subscription binds one existing ManagedAgent to one Topic:
+- stable `subscription_id`,
+- `topic_id`,
+- `subscriber_agent_id`,
+- `created_at`,
+- nullable `removed_at`.
+
+Invariant: at most one active subscription exists for a given `(topic_id, subscriber_agent_id)`. An unsubscribed historical row remains durable and the same Agent may later create a new subscription. Subscription state is message-routing state only; it never changes Agent or Task lifecycle state.
+
+Task 6.1 creates no message, delivery, acknowledgement or wakeup state.
 
 ## Stable identities
 

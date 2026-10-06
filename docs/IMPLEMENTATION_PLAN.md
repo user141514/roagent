@@ -179,8 +179,8 @@ Another provider or richer Mission Control is no longer blocked by this gate, bu
 
 The remaining first-class V1 kernel primitive is local Topic / Channel messaging. Keep it inside the existing Runtime Core + SQLite command/event model; do not introduce Redis, NATS, Zenoh, a second lifecycle owner, or a second transport daemon.
 
-### Task 6.1 — Topic identity, policy and declared subscriptions
-Add stable Topic identity, an explicit V1 ChannelPolicy, and durable declared subscriptions. The first slice supports ManagedAgent subscribers and policy metadata only; no delivery effect is accepted outside Runtime Core.
+### Task 6.1 — Topic identity, policy and declared subscriptions ✅
+Runtime Core now owns stable Topic identity, unique names, payload-schema identifiers, explicit V1 ChannelPolicy metadata and durable ManagedAgent subscriptions. At most one active subscription exists per Topic/Agent pair; unsubscribe preserves history and allows later resubscribe. All mutations use the existing command/receipt/event transaction gate, and subscription state never mutates Agent or Task lifecycle state. No message/delivery/wakeup state exists yet.
 
 ### Task 6.2 — Reliable retained publish + per-subscriber delivery
 Publishing is a Runtime Core command. One accepted publish creates one durable message plus one delivery for every active declared subscriber. Command replay must not duplicate the message or fan-out deliveries.

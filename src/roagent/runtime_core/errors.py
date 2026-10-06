@@ -33,6 +33,22 @@ class ResourceClaimRequiredError(RuntimeCoreError):
     """A task cannot execute without its required active resource claim."""
 
 
+class TopicNotFoundError(RuntimeCoreError):
+    """A requested Topic does not exist."""
+
+
+class TopicConflictError(RuntimeCoreError):
+    """A Topic identity or name conflicts with durable state."""
+
+
+class SubscriptionNotFoundError(RuntimeCoreError):
+    """A requested Topic subscription does not exist."""
+
+
+class SubscriptionConflictError(RuntimeCoreError):
+    """A duplicate active Topic subscription already exists."""
+
+
 class LeaseNotFoundError(RuntimeCoreError):
     """A requested liveliness lease does not exist."""
 

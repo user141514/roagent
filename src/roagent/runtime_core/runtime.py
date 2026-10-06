@@ -26,11 +26,19 @@ from .errors import (
     ResourceConflictError,
     ResourceNotFoundError,
     RuntimeInvariantError,
+    SubscriptionConflictError,
+    SubscriptionNotFoundError,
     TaskNotFoundError,
+    TopicConflictError,
+    TopicNotFoundError,
 )
 from .models import (
     ActionTask,
     AgentState,
+    ChannelDurability,
+    ChannelHistory,
+    ChannelPolicy,
+    ChannelReliability,
     CommandReceipt,
     Event,
     LivelinessLease,
@@ -41,6 +49,8 @@ from .models import (
     ResourceClaim,
     TaskFeedback,
     TaskState,
+    Topic,
+    TopicSubscription,
 )
 from .store import SQLiteStore
 
@@ -188,6 +198,298 @@ class RuntimeCore:
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
+
+    # ------------------------------------------------------------------
+    # Topic / Channel identity and declared subscriptions
+    # ------------------------------------------------------------------
+
+    def create_topic(
+        self,
+        *,
+        command_id: str,
+        name: str,
+        payload_schema: str,
+        policy: ChannelPolicy,
+    ) -> CommandReceipt:
+        normalized_name = name.strip()
+        normalized_schema = payload_schema.strip()
+        if not normalized_name:
+            raise ValueError("topic name must be non-empty")
+        if not normalized_schema:
+            raise ValueError("payload_schema must be non-empty")
+        if not isinstance(policy, ChannelPolicy):
+            raise ValueError("policy must be a ChannelPolicy")
+
+        policy_payload = {
+            "reliability": policy.reliability.value,
+            "durability": policy.durability.value,
+            "history": policy.history.value,
+            "depth": policy.depth,
+            "ttl_seconds": policy.ttl_seconds,
+            "deadline_seconds": policy.deadline_seconds,
+        }
+        payload = {
+            "name": normalized_name,
+            "payload_schema": normalized_schema,
+            "policy": policy_payload,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            topic_id = f"topic_{uuid4().hex}"
+            now = _utc_now()
+            try:
+                connection.execute(
+                    "INSERT INTO topics("
+                    "topic_id, name, payload_schema, reliability, durability, history, "
+                    "depth, ttl_seconds, deadline_seconds, created_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        topic_id,
+                        normalized_name,
+                        normalized_schema,
+                        policy.reliability.value,
+                        policy.durability.value,
+                        policy.history.value,
+                        policy.depth,
+                        policy.ttl_seconds,
+                        policy.deadline_seconds,
+                        now,
+                    ),
+                )
+            except sqlite3.IntegrityError as error:
+                raise TopicConflictError(
+                    f"topic name {normalized_name!r} already exists"
+                ) from error
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="topic.created",
+                aggregate_type="topic",
+                aggregate_id=topic_id,
+                payload={
+                    "name": normalized_name,
+                    "payload_schema": normalized_schema,
+                    "policy": policy_payload,
+                },
+            )
+            return {
+                "topic_id": topic_id,
+                "name": normalized_name,
+                "payload_schema": normalized_schema,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="topic.create",
+            target_id="topic:new",
+            payload=payload,
+            effect=effect,
+        )
+
+    def get_topic(self, topic_id: str) -> Topic:
+        row = self.__store.fetchone(
+            "SELECT topic_id, name, payload_schema, reliability, durability, history, "
+            "depth, ttl_seconds, deadline_seconds, created_at "
+            "FROM topics WHERE topic_id = ?",
+            (topic_id,),
+        )
+        if row is None:
+            raise TopicNotFoundError(topic_id)
+        try:
+            policy = ChannelPolicy(
+                reliability=ChannelReliability(row["reliability"]),
+                durability=ChannelDurability(row["durability"]),
+                history=ChannelHistory(row["history"]),
+                depth=int(row["depth"]),
+                ttl_seconds=(
+                    None if row["ttl_seconds"] is None else float(row["ttl_seconds"])
+                ),
+                deadline_seconds=(
+                    None
+                    if row["deadline_seconds"] is None
+                    else float(row["deadline_seconds"])
+                ),
+            )
+        except (TypeError, ValueError) as error:
+            raise RuntimeInvariantError(
+                f"topic {topic_id} has invalid durable ChannelPolicy"
+            ) from error
+        return Topic(
+            topic_id=row["topic_id"],
+            name=row["name"],
+            payload_schema=row["payload_schema"],
+            policy=policy,
+            created_at=row["created_at"],
+        )
+
+    def subscribe_topic(
+        self,
+        *,
+        command_id: str,
+        topic_id: str,
+        subscriber_agent_id: str,
+    ) -> CommandReceipt:
+        payload = {"subscriber_agent_id": subscriber_agent_id}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            if connection.execute(
+                "SELECT 1 FROM topics WHERE topic_id = ?",
+                (topic_id,),
+            ).fetchone() is None:
+                raise TopicNotFoundError(topic_id)
+            if connection.execute(
+                "SELECT 1 FROM agents WHERE agent_id = ?",
+                (subscriber_agent_id,),
+            ).fetchone() is None:
+                raise AgentNotFoundError(subscriber_agent_id)
+
+            active = connection.execute(
+                "SELECT subscription_id FROM topic_subscriptions "
+                "WHERE topic_id = ? AND subscriber_agent_id = ? AND removed_at IS NULL",
+                (topic_id, subscriber_agent_id),
+            ).fetchone()
+            if active is not None:
+                raise SubscriptionConflictError(
+                    f"agent {subscriber_agent_id} already has active subscription "
+                    f"{active['subscription_id']} on topic {topic_id}"
+                )
+
+            subscription_id = f"sub_{uuid4().hex}"
+            now = _utc_now()
+            try:
+                connection.execute(
+                    "INSERT INTO topic_subscriptions("
+                    "subscription_id, topic_id, subscriber_agent_id, created_at, removed_at"
+                    ") VALUES (?, ?, ?, ?, NULL)",
+                    (subscription_id, topic_id, subscriber_agent_id, now),
+                )
+            except sqlite3.IntegrityError as error:
+                raise SubscriptionConflictError(
+                    f"active subscription already exists for "
+                    f"{topic_id}/{subscriber_agent_id}"
+                ) from error
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="topic.subscription.created",
+                aggregate_type="topic",
+                aggregate_id=topic_id,
+                payload={
+                    "subscription_id": subscription_id,
+                    "subscriber_agent_id": subscriber_agent_id,
+                },
+            )
+            return {
+                "subscription_id": subscription_id,
+                "topic_id": topic_id,
+                "subscriber_agent_id": subscriber_agent_id,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="topic.subscribe",
+            target_id=topic_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def unsubscribe_topic(
+        self,
+        *,
+        command_id: str,
+        subscription_id: str,
+    ) -> CommandReceipt:
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            row = connection.execute(
+                "SELECT topic_id, subscriber_agent_id, removed_at "
+                "FROM topic_subscriptions WHERE subscription_id = ?",
+                (subscription_id,),
+            ).fetchone()
+            if row is None:
+                raise SubscriptionNotFoundError(subscription_id)
+            if row["removed_at"] is not None:
+                raise InvalidTransitionError(
+                    f"subscription {subscription_id} is already removed"
+                )
+
+            now = _utc_now()
+            connection.execute(
+                "UPDATE topic_subscriptions SET removed_at = ? WHERE subscription_id = ?",
+                (now, subscription_id),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="topic.subscription.removed",
+                aggregate_type="topic",
+                aggregate_id=row["topic_id"],
+                payload={
+                    "subscription_id": subscription_id,
+                    "subscriber_agent_id": row["subscriber_agent_id"],
+                },
+            )
+            return {
+                "subscription_id": subscription_id,
+                "topic_id": row["topic_id"],
+                "removed": True,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="topic.unsubscribe",
+            target_id=subscription_id,
+            payload={},
+            effect=effect,
+        )
+
+    def get_topic_subscription(self, subscription_id: str) -> TopicSubscription:
+        row = self.__store.fetchone(
+            "SELECT subscription_id, topic_id, subscriber_agent_id, created_at, removed_at "
+            "FROM topic_subscriptions WHERE subscription_id = ?",
+            (subscription_id,),
+        )
+        if row is None:
+            raise SubscriptionNotFoundError(subscription_id)
+        return TopicSubscription(
+            subscription_id=row["subscription_id"],
+            topic_id=row["topic_id"],
+            subscriber_agent_id=row["subscriber_agent_id"],
+            created_at=row["created_at"],
+            removed_at=row["removed_at"],
+        )
+
+    def list_topic_subscriptions(
+        self,
+        topic_id: str,
+        *,
+        active_only: bool = True,
+    ) -> list[TopicSubscription]:
+        if self.__store.fetchone(
+            "SELECT 1 FROM topics WHERE topic_id = ?",
+            (topic_id,),
+        ) is None:
+            raise TopicNotFoundError(topic_id)
+
+        query = (
+            "SELECT subscription_id, topic_id, subscriber_agent_id, created_at, removed_at "
+            "FROM topic_subscriptions WHERE topic_id = ?"
+        )
+        if active_only:
+            query += " AND removed_at IS NULL"
+        query += " ORDER BY created_at, subscription_id"
+        rows = self.__store.fetchall(query, (topic_id,))
+        return [
+            TopicSubscription(
+                subscription_id=row["subscription_id"],
+                topic_id=row["topic_id"],
+                subscriber_agent_id=row["subscriber_agent_id"],
+                created_at=row["created_at"],
+                removed_at=row["removed_at"],
+            )
+            for row in rows
+        ]
 
     # ------------------------------------------------------------------
     # ActionTask lifecycle

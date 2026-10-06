@@ -81,6 +81,34 @@ CREATE TABLE IF NOT EXISTS tasks (
 
 CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent_id, state);
 
+CREATE TABLE IF NOT EXISTS topics (
+    topic_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    payload_schema TEXT NOT NULL,
+    reliability TEXT NOT NULL CHECK(reliability IN ('reliable', 'best_effort')),
+    durability TEXT NOT NULL CHECK(durability IN ('retained', 'volatile')),
+    history TEXT NOT NULL CHECK(history IN ('keep_last', 'keep_all')),
+    depth INTEGER NOT NULL CHECK(depth > 0),
+    ttl_seconds REAL CHECK(ttl_seconds IS NULL OR ttl_seconds > 0),
+    deadline_seconds REAL CHECK(deadline_seconds IS NULL OR deadline_seconds > 0),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS topic_subscriptions (
+    subscription_id TEXT PRIMARY KEY,
+    topic_id TEXT NOT NULL REFERENCES topics(topic_id),
+    subscriber_agent_id TEXT NOT NULL REFERENCES agents(agent_id),
+    created_at TEXT NOT NULL,
+    removed_at TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_topic_subscriptions_one_active
+    ON topic_subscriptions(topic_id, subscriber_agent_id)
+    WHERE removed_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_topic_subscriptions_topic
+    ON topic_subscriptions(topic_id, created_at);
+
 CREATE TABLE IF NOT EXISTS liveliness_leases (
     lease_id TEXT PRIMARY KEY,
     task_id TEXT NOT NULL REFERENCES tasks(task_id),
