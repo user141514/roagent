@@ -87,21 +87,54 @@ Protocol details belong in the right inspector:
 
 Never place a raw JSON block as the primary center-workspace experience.
 
+## Language direction
+
+Mission Control is bilingual by design.
+
+Default beginner-facing presentation:
+
+- core navigation, product-object names, state labels and primary actions use
+  Chinese as the primary label with concise English as a secondary label;
+- examples: `目标 / Goals`, `任务 / Tasks`, `运行 / Run`,
+  `恢复 / Recover`;
+- longer help copy does not mechanically duplicate every sentence in both
+  languages; it may follow the selected reading language to preserve hierarchy;
+- future language preference may expose `中文 / English / 双语`, but all new
+  product strings must be authored through a bilingual-ready string layer rather
+  than hard-coded into business components;
+- language preference is presentation state only and never affects Runtime Core
+  identity, commands, evidence or lifecycle semantics.
+
 ## Visual direction
 
-Use a restrained operational-console aesthetic, not a generic gradient AI dashboard.
+Use a modern, art-directed operational-console aesthetic rather than either a
+plain engineering admin page or a generic gradient AI dashboard.
 
-- neutral graphite/stone palette;
-- white/near-white workspace surfaces;
-- subtle 1px borders;
-- 8–12px radii;
-- compact 12–14px operational typography;
-- system sans for UI, system monospace for ids/data;
-- one restrained blue accent for selection/action;
-- semantic green/amber/red only for runtime state;
-- shadows only for floating/dialog surfaces, not every card;
-- dense but breathable spacing;
+The interface should feel intentionally composed:
+
+- neutral graphite/stone base with richer tonal depth instead of flat gray;
+- white/near-white workspace surfaces with selective translucent or layered
+  materials where hierarchy benefits;
+- deliberate asymmetry and editorial composition in Overview/empty states,
+  while operational list/detail surfaces remain precise;
+- subtle 1px borders plus selective depth, glow or soft shadow only where they
+  establish hierarchy;
+- 8–14px radii with controlled variation rather than identical card treatment;
+- compact 12–14px operational typography paired with stronger display
+  typography for key workspace statements;
+- system sans for UI and system monospace for ids/data;
+- one restrained primary accent plus carefully composed semantic
+  green/amber/red runtime states;
+- small, high-quality line/icon motifs and abstract geometry may establish
+  RoAgent visual identity, but decorative art must never obscure operational
+  information;
+- micro-interactions and transitions should communicate selection, state change
+  and panel hierarchy, not act as decoration for its own sake;
+- dense but breathable spacing with clear negative-space rhythm;
 - visible keyboard focus and 44px minimum primary touch target on narrow screens.
+
+The goal is recognizably product-grade and contemporary while preserving the
+clarity of a serious local control plane.
 
 ## Layout rules
 
