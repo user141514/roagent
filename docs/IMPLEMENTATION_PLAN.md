@@ -231,6 +231,17 @@ The existing Task inspector now exposes Run and Cancel buttons backed only by th
 ### Task 8.4 — Bounded real operator-path smoke ✅
 A production `roagent serve` daemon drove one real Codex Task through `POST /tasks/{task_id}/run` in an Orca-created disposable worktree. Codex created only the requested marker file, Runtime Core committed `succeeded` plus `adapter.result` evidence, released the worktree ResourceClaim and liveliness lease, and a fresh daemon process reconstructed the same terminal Task/result/evidence from the same SQLite database. Evidence is recorded in `audits/OPERATOR_PATH_SMOKE.md`. Distributed transport, workflow/session abstractions and additional providers remain deferred.
 
-## Checkpoint E — V1 final acceptance audit
+## Checkpoint E — V1 final acceptance audit ✅ PASS / ON_PLAN
 
-Run one independent code/architecture audit and one independent plan-drift audit across the complete V1 through Phase 8. V1 is complete only if both return PASS / ON_PLAN and the full executable suite remains green.
+The complete V1 code/architecture audit returned **PASS** at `1d2a225`. The first plan-drift audit found three documentation/scope-closure blockers; `c631ba6` fixed those without changing product code. An independent **OMP** re-audit then returned **ON_PLAN**.
+
+Final executable evidence after remediation:
+- Python full suite: **98 passed**,
+- ruff: clean,
+- strict TypeScript typecheck: passed,
+- Vite production build: passed,
+- diff check: clean.
+
+Evidence is recorded in `audits/CHECKPOINT_E_STATUS.md`.
+
+**RoAgent V1 is accepted and complete at the stated boundary.** Post-V1 work requires a new explicit plan rather than silently expanding this V1 scope.
