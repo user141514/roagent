@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from fastapi.testclient import TestClient
+
 from roagent.cli import main
 from roagent.runtime_core.runtime import RuntimeCore
 
@@ -667,6 +669,38 @@ def test_cli_serve_delegates_to_uvicorn_without_owning_runtime_state(
     assert app.title == "RoAgent Runtime API"
     assert host == "127.0.0.1"
     assert port == 8765
+
+
+def test_cli_serve_can_pass_built_ui_directory_to_fastapi(tmp_path, monkeypatch):
+    ui_dir = tmp_path / "frontend-dist"
+    ui_dir.mkdir()
+    (ui_dir / "index.html").write_text("<h1>Mission Control</h1>", encoding="utf-8")
+    calls = []
+
+    def fake_run(app, *, host, port):
+        calls.append((app, host, port))
+
+    monkeypatch.setattr("uvicorn.run", fake_run)
+
+    code = main([
+        "--db",
+        str(tmp_path / "runtime.sqlite3"),
+        "serve",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8765",
+        "--ui-dir",
+        str(ui_dir),
+    ])
+
+    assert code == 0
+    app, host, port = calls[0]
+    assert host == "127.0.0.1"
+    assert port == 8765
+    with TestClient(app) as client:
+        assert "Mission Control" in client.get("/").text
+        assert client.get("/health").json()["ready"] is True
 
 
 def test_cli_does_not_expose_task_execution_or_terminal_evidence_commands(tmp_path):

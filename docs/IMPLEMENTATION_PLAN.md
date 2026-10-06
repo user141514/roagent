@@ -887,7 +887,7 @@ Authority: `docs/WINDOWS_LAUNCHER_V1_SPEC.md`.
 This slice gives the local-first Mission Control a real Windows desktop entry
 point without introducing Electron or another Runtime/Watchdog authority.
 
-### Task 17.1 — Same-origin built Mission Control serving
+### Task 17.1 — Same-origin built Mission Control serving ✅
 
 Extend the existing FastAPI adapter so `roagent serve` can optionally mount a
 pre-built `frontend/dist` after all API routes.

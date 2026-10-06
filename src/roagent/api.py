@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .runtime_core.errors import (
@@ -344,8 +345,10 @@ def create_app(
     db_path: str | Path,
     *,
     adapter: AgentAdapter | None = None,
+    ui_dir: str | Path | None = None,
 ) -> FastAPI:
     db_path = Path(db_path)
+    ui_path = Path(ui_dir) if ui_dir is not None else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -748,5 +751,8 @@ def create_app(
             _event(event)
             for event in _runtime(request).list_events(aggregate_id=aggregate_id)
         ]
+
+    if ui_path is not None:
+        app.mount("/", StaticFiles(directory=ui_path, html=True), name="mission-control")
 
     return app

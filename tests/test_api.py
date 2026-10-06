@@ -569,6 +569,31 @@ def test_fastapi_reconcile_route_delegates_to_runtime_core_and_rejects_stale_inc
         assert shown.json()["state"] == "failed"
 
 
+def test_fastapi_can_mount_built_mission_control_without_shadowing_api(tmp_path):
+    ui_dir = tmp_path / "frontend-dist"
+    assets = ui_dir / "assets"
+    assets.mkdir(parents=True)
+    (ui_dir / "index.html").write_text("<h1>Mission Control</h1>", encoding="utf-8")
+    (assets / "app.js").write_text("console.log('mission-control')", encoding="utf-8")
+
+    app = create_app(tmp_path / "runtime.sqlite3", ui_dir=ui_dir)
+
+    with TestClient(app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json() == {"ready": True, "schema_version": 3}
+
+        root = client.get("/")
+        assert root.status_code == 200
+        assert "Mission Control" in root.text
+
+        asset = client.get("/assets/app.js")
+        assert asset.status_code == 200
+        assert "mission-control" in asset.text
+
+    assert "/" not in app.openapi()["paths"]
+
+
 def test_openapi_has_execution_and_reconciliation_routes_but_no_direct_terminal_routes(
     tmp_path,
 ):

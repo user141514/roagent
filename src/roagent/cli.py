@@ -232,6 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--ui-dir", type=Path)
 
     return parser
 
@@ -245,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
         from .api import create_app
 
         uvicorn.run(
-            create_app(args.db),
+            create_app(args.db, ui_dir=args.ui_dir),
             host=args.host,
             port=args.port,
         )
