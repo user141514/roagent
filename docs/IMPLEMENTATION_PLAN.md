@@ -655,7 +655,7 @@ This slice closes a physical-resource identity hole discovered before adding
 user-facing runnable-Task provisioning: equivalent local path strings must not
 create independently claimable ownership domains for one real worktree.
 
-### Task 14.1 — Canonical worktree claim identity
+### Task 14.1 — Canonical worktree claim identity ✅
 
 Add a private local canonicalization helper used only by Runtime Core claim
 acceptance.
@@ -667,7 +667,7 @@ Acceptance:
 - missing final paths remain representable,
 - non-worktree Resource kinds retain exact identity behavior.
 
-### Task 14.2 — Alias-aware exclusive claim gate
+### Task 14.2 — Alias-aware exclusive claim gate ✅
 
 Reject a worktree claim when any active claimed worktree resolves to the same
 canonical local identity.

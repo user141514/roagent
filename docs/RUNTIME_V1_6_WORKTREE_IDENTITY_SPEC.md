@@ -50,8 +50,14 @@ Canonicalization is local-platform filesystem normalization:
 
 - trim surrounding whitespace;
 - expand `~`;
-- resolve to an absolute normalized path with `strict=False`;
-- apply platform case normalization.
+- apply local-platform lexical path normalization;
+- apply platform case normalization;
+- when the path exists, resolve the existing path to absorb supported
+  symlink/junction aliases.
+
+A missing final path remains a lexical identity and does not become an
+existence requirement. Relative locator execution semantics are unchanged by
+this slice.
 
 The canonical identity is an in-memory acceptance key only. It is not a new
 persistent truth source.
@@ -83,10 +89,13 @@ It must not be exposed as a public product identifier.
 
 The helper must be deterministic within one local runtime host and support:
 
-- separator aliases,
-- `.` and `..` normalization,
+- local-platform separator aliases,
+- `.` and `..` lexical normalization,
 - platform case normalization,
 - existing symlink/junction resolution when the local platform can resolve it.
+
+The helper must not require the final path to exist. Existing relative-locator
+execution semantics are explicitly outside this change.
 
 ## Claim behavior
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from roagent.runtime_core.errors import InvalidTransitionError, ResourceConflictError
@@ -51,6 +53,200 @@ def test_exclusive_resource_claim_rejects_second_owner_without_side_effect(tmp_p
         active = runtime.list_active_resource_claims(resource_id)
         assert len(active) == 1
         assert active[0].owner_task_id == task_a
+
+
+def test_physical_worktree_alias_cannot_be_claimed_by_second_task(tmp_path):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "shared-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = _active_agent(runtime)
+        task_a = runtime.create_task(
+            command_id="alias-task-a",
+            agent_id=agent_id,
+            title="alias task a",
+        ).result["task_id"]
+        task_b = runtime.create_task(
+            command_id="alias-task-b",
+            agent_id=agent_id,
+            title="alias task b",
+        ).result["task_id"]
+
+        resource_a = runtime.create_resource(
+            command_id="alias-resource-a",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        resource_b = runtime.create_resource(
+            command_id="alias-resource-b",
+            kind="worktree",
+            locator=f"{worktree}{'/.'}",
+        ).result["resource_id"]
+
+        assert resource_a != resource_b
+
+        runtime.claim_resource(
+            command_id="alias-claim-a",
+            resource_id=resource_a,
+            owner_task_id=task_a,
+        )
+        before = runtime.list_events()
+
+        with pytest.raises(ResourceConflictError, match="physical worktree"):
+            runtime.claim_resource(
+                command_id="alias-claim-b",
+                resource_id=resource_b,
+                owner_task_id=task_b,
+            )
+
+        assert runtime.list_events() == before
+        assert runtime.list_active_resource_claims(resource_a)[0].owner_task_id == task_a
+        assert runtime.list_active_resource_claims(resource_b) == []
+
+    with RuntimeCore(db_path) as reopened:
+        before = reopened.list_events()
+        with pytest.raises(ResourceConflictError, match="physical worktree"):
+            reopened.claim_resource(
+                command_id="alias-claim-b-after-restart",
+                resource_id=resource_b,
+                owner_task_id=task_b,
+            )
+        assert reopened.list_events() == before
+        assert reopened.list_active_resource_claims(resource_b) == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows separator alias")
+def test_windows_separator_alias_cannot_bypass_worktree_ownership(tmp_path):
+    worktree = tmp_path / "separator-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime)
+        task_a = runtime.create_task(
+            command_id="separator-task-a",
+            agent_id=agent_id,
+            title="separator task a",
+        ).result["task_id"]
+        task_b = runtime.create_task(
+            command_id="separator-task-b",
+            agent_id=agent_id,
+            title="separator task b",
+        ).result["task_id"]
+
+        windows_locator = str(worktree)
+        slash_locator = worktree.as_posix()
+        assert windows_locator != slash_locator
+
+        resource_a = runtime.create_resource(
+            command_id="separator-resource-a",
+            kind="worktree",
+            locator=windows_locator,
+        ).result["resource_id"]
+        resource_b = runtime.create_resource(
+            command_id="separator-resource-b",
+            kind="worktree",
+            locator=slash_locator,
+        ).result["resource_id"]
+
+        runtime.claim_resource(
+            command_id="separator-claim-a",
+            resource_id=resource_a,
+            owner_task_id=task_a,
+        )
+
+        with pytest.raises(ResourceConflictError, match="physical worktree"):
+            runtime.claim_resource(
+                command_id="separator-claim-b",
+                resource_id=resource_b,
+                owner_task_id=task_b,
+            )
+
+
+def test_non_worktree_resources_keep_exact_resource_identity(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime)
+        task_a = runtime.create_task(
+            command_id="non-worktree-task-a",
+            agent_id=agent_id,
+            title="non worktree a",
+        ).result["task_id"]
+        task_b = runtime.create_task(
+            command_id="non-worktree-task-b",
+            agent_id=agent_id,
+            title="non worktree b",
+        ).result["task_id"]
+
+        shared_locator = str(tmp_path / "same-logical-locator")
+        first = runtime.create_resource(
+            command_id="non-worktree-resource-a",
+            kind="dataset",
+            locator=shared_locator,
+        ).result["resource_id"]
+        second = runtime.create_resource(
+            command_id="non-worktree-resource-b",
+            kind="dataset",
+            locator=f"{shared_locator}/.",
+        ).result["resource_id"]
+
+        runtime.claim_resource(
+            command_id="non-worktree-claim-a",
+            resource_id=first,
+            owner_task_id=task_a,
+        )
+        runtime.claim_resource(
+            command_id="non-worktree-claim-b",
+            resource_id=second,
+            owner_task_id=task_b,
+        )
+
+        assert runtime.list_active_resource_claims(first)[0].owner_task_id == task_a
+        assert runtime.list_active_resource_claims(second)[0].owner_task_id == task_b
+
+
+def test_distinct_physical_worktrees_can_be_claimed_independently(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime)
+        task_a = runtime.create_task(
+            command_id="distinct-task-a",
+            agent_id=agent_id,
+            title="distinct task a",
+        ).result["task_id"]
+        task_b = runtime.create_task(
+            command_id="distinct-task-b",
+            agent_id=agent_id,
+            title="distinct task b",
+        ).result["task_id"]
+
+        first_path = tmp_path / "first-worktree"
+        second_path = tmp_path / "second-worktree"
+        first_path.mkdir()
+        second_path.mkdir()
+
+        first = runtime.create_resource(
+            command_id="distinct-resource-a",
+            kind="worktree",
+            locator=str(first_path),
+        ).result["resource_id"]
+        second = runtime.create_resource(
+            command_id="distinct-resource-b",
+            kind="worktree",
+            locator=str(second_path),
+        ).result["resource_id"]
+
+        runtime.claim_resource(
+            command_id="distinct-claim-a",
+            resource_id=first,
+            owner_task_id=task_a,
+        )
+        runtime.claim_resource(
+            command_id="distinct-claim-b",
+            resource_id=second,
+            owner_task_id=task_b,
+        )
+
+        assert runtime.list_active_resource_claims(first)[0].owner_task_id == task_a
+        assert runtime.list_active_resource_claims(second)[0].owner_task_id == task_b
 
 
 def test_resource_claim_cannot_be_added_after_task_execution_starts(tmp_path):

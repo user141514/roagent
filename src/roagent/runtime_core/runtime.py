@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -78,6 +79,14 @@ def _canonical_json(value: dict[str, Any]) -> str:
 
 def _payload_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def _canonical_worktree_identity(locator: str) -> str:
+    normalized = os.path.normpath(os.path.expanduser(locator.strip()))
+    path = Path(normalized)
+    if path.exists():
+        normalized = str(path.resolve(strict=True))
+    return os.path.normcase(os.path.normpath(normalized))
 
 
 def _lease_expiry(now: str, ttl_seconds: float) -> str:
@@ -1991,7 +2000,8 @@ class RuntimeCore:
 
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             resource = connection.execute(
-                "SELECT resource_id, kind FROM resources WHERE resource_id = ?", (resource_id,)
+                "SELECT resource_id, kind, locator FROM resources WHERE resource_id = ?",
+                (resource_id,),
             ).fetchone()
             if resource is None:
                 raise ResourceNotFoundError(resource_id)
@@ -2021,6 +2031,29 @@ class RuntimeCore:
                         f"task {owner_task_id} already has active worktree "
                         f"{existing_worktree['resource_id']}"
                     )
+
+                requested_identity = _canonical_worktree_identity(resource["locator"])
+                active_worktrees = connection.execute(
+                    "SELECT claim.claim_id, claim.resource_id, claim.owner_task_id, "
+                    "existing_resource.locator "
+                    "FROM resource_claims AS claim "
+                    "JOIN resources AS existing_resource "
+                    "ON existing_resource.resource_id = claim.resource_id "
+                    "WHERE claim.released_at IS NULL "
+                    "AND existing_resource.kind = 'worktree' "
+                    "AND existing_resource.resource_id != ?",
+                    (resource_id,),
+                ).fetchall()
+                for active_worktree in active_worktrees:
+                    if (
+                        _canonical_worktree_identity(active_worktree["locator"])
+                        == requested_identity
+                    ):
+                        raise ResourceConflictError(
+                            f"physical worktree {resource['locator']!r} is already claimed "
+                            f"by {active_worktree['owner_task_id']} via "
+                            f"{active_worktree['resource_id']}"
+                        )
 
             active = connection.execute(
                 "SELECT claim_id, owner_task_id FROM resource_claims "
