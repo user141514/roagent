@@ -7,11 +7,11 @@ Product root: `E:\\roagent`
 
 Build a local-first Agent Runtime whose control semantics are closer to robotics middleware than to chat orchestration. A developer should be able to run and supervise software agents without learning internal process machinery, while lifecycle, ownership, side effects, evidence, and recovery remain explicit.
 
-Beginner-facing objects: Goal, Agent, Task, Channel, Artifact.
+Beginner-facing product objects remain: Goal, Agent, Task, Channel, Artifact. V1 makes Agent, Task and Channel first-class runtime/operator entities. Goal and Artifact are intentionally deferred as first-class persisted/operator objects until their ownership and lifecycle semantics are specified; they are product-layer concepts, not additional V1 kernel primitives.
 
 ## System outcome
 
-A developer can start a local agent task, observe authoritative progress, cancel or recover it, and restart the runtime without losing or contradicting control state.
+A developer can start a local agent task, observe authoritative progress, cancel it while the provider execution is still authoritatively identified, and restart the runtime without losing or contradicting durable control state. Ambiguous external effects remain explicit as UNKNOWN and are never blindly retried. A dedicated operator reconciliation/recovery surface for UNKNOWN `running`/`cancelling` tasks is deferred beyond V1 rather than being inferred from missing process state.
 
 ## Composition gate
 
@@ -69,7 +69,7 @@ V1 first-class primitives:
 8. Event
 9. Supervisor
 
-The first vertical slice began with 1, 2, 4, 6, 7 and 8 plus a minimal Supervisor/FakeAgentAdapter. V1 now implements all listed kernel primitives, including Lease/Liveliness and local Topic/ChannelPolicy delivery. Remaining work is operator-path closure, not a new kernel primitive.
+The first vertical slice began with 1, 2, 4, 6, 7 and 8 plus a minimal Supervisor/FakeAgentAdapter. V1 now implements all listed kernel primitives, including Lease/Liveliness and local Topic/ChannelPolicy delivery, and Phase 8 closes the supported local run/cancel operator path. Remaining work is explicitly deferred post-V1 scope, not another V1 kernel primitive.
 
 ## Topic / Channel identity and policy
 
@@ -426,7 +426,7 @@ The browser and generated TypeScript client call these routes but own no executi
 
 ## Still-deferred V1 scope
 
-Checkpoint B and Checkpoint C admitted the thin FastAPI adapter, the read-only browser inspector, and one real Codex provider adapter. The following remain deferred until evidence or a later explicit plan requires them:
+Checkpoint B and Checkpoint C admitted the thin FastAPI adapter, the browser Runtime Inspector, and one real Codex provider adapter; later audited phases added Topic controls plus Task Run/Cancel controls without moving authority out of Runtime Core. The following remain deferred until evidence or a later explicit plan requires them:
 
 - polished Mission Control controls,
 - additional model-provider adapters,
@@ -438,9 +438,12 @@ Checkpoint B and Checkpoint C admitted the thin FastAPI adapter, the read-only b
 - distributed consensus,
 - Rust sidecar,
 - IDE replacement,
-- automatic planning/scheduling.
+- automatic planning/scheduling,
+- first-class persisted/operator Goal objects,
+- first-class persisted/operator Artifact objects,
+- an operator reconciliation/recovery surface for UNKNOWN external effects, including stranded `running` or `cancelling` Tasks after provider/transport identity is lost.
 
-All planned first-class V1 kernel primitives are now implemented and independently audited. Remaining V1 work is to close the local operator path around the existing Supervisor/Codex adapter so a developer can start, observe and cancel a real Task through the supported operator surfaces. Distributed transport remains deferred.
+All planned first-class V1 kernel primitives and the supported local Run/Cancel operator path are now implemented and independently audited through Phase 8. UNKNOWN effects remain deliberately conservative and ownership-preserving; explicit reconciliation/recovery, Goal/Artifact product objects, and distributed transport are deferred post-V1 scope.
 
 ## Completion evidence
 
