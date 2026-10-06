@@ -446,17 +446,57 @@ Acceptance:
 - browser owns no Artifact registry or existence truth,
 - live localhost smoke proves the operator path.
 
-### Checkpoint H — V1.3 Artifact audit
+### Task 11.5 — Mission Control shell rebase ✅
 
-Run an independent read-only OMP audit.
+Replace the page-long Runtime Inspector presentation with the previously selected
+reference-driven product shell while preserving the generated Runtime API and
+Runtime Core authority.
 
-Audit must attack:
+Design authority: `frontend/DESIGN.md`.
+
+Reference inputs:
+- Vercel Chatbot for product shell/sidebar/workspace composition,
+- shadcn/ui for visual primitives,
+- assistant-ui + tool-ui for agent/action presentation,
+- refine for dense operational inspector patterns.
+
+Acceptance:
+- left product navigation + center active workspace + right authoritative inspector,
+- only one product domain is primary in the center at a time,
+- raw JSON/protocol detail is diagnostic rather than the main product surface,
+- Goal/Task/Artifact/Channel/Event actions remain API-backed,
+- browser owns presentation state only,
+- desktop and narrow-layout real-browser QA pass,
+- strict TypeScript typecheck and Vite production build pass.
+
+Evidence is recorded in `audits/MISSION_CONTROL_SHELL_QA.md`.
+
+### Checkpoint H — V1.3 Artifact audit ✅ PASS / ON_PLAN
+
+Independent OMP review found no correctness blocker and no plan drift.
+
+Audit coverage included:
 - schema v2→v3 preservation and rollback,
 - duplicate Artifact command replay,
 - missing Task association,
 - Artifact-as-terminal-evidence bypass,
 - Task/Artifact/Resource ownership confusion,
 - UI/API direct persistence or duplicated truth,
-- file-store/provenance/workflow scope leakage.
+- file-store/provenance/workflow scope leakage,
+- Mission Control presentation-state versus Runtime Core durable authority.
 
-Do not accept Checkpoint H until executable gates and OMP review are green.
+Independent executable evidence:
+- targeted Artifact/API/CLI/codegen checks: **19 passed**,
+- full Python suite: **135 passed**,
+- Ruff: clean,
+- strict TypeScript typecheck: passed,
+- Vite production build: passed,
+- diff check: clean.
+
+Artifact browser evidence is recorded in `audits/ARTIFACT_OPERATOR_SMOKE.md`.
+Mission Control visual evidence is recorded in
+`audits/MISSION_CONTROL_SHELL_QA.md`.
+Independent audit evidence is recorded in `audits/CHECKPOINT_H_STATUS.md`.
+
+The V1.3 first-class Artifact reference slice is accepted and complete at its
+stated boundary.
