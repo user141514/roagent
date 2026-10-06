@@ -290,21 +290,23 @@ Acceptance criteria:
 
 Use pytest; use Hypothesis where state-machine coverage adds value.
 
-## V1 non-goals
+## Still-deferred V1 scope
 
-Do not add before evidence demands them:
-- FastAPI routes
-- polished frontend
-- real model-provider adapters
-- Redis/NATS/Kafka/Zenoh
-- remote mesh
-- multi-tenant server
-- Behavior Tree workflow DSL
-- Open-RMF-style bidding
-- distributed consensus
-- Rust sidecar
-- IDE replacement
-- automatic planning/scheduling
+Checkpoint B and Checkpoint C admitted the thin FastAPI adapter, the read-only browser inspector, and one real Codex provider adapter. The following remain deferred until evidence or a later explicit plan requires them:
+
+- polished Mission Control controls,
+- additional model-provider adapters,
+- Redis/NATS/Kafka/Zenoh,
+- remote mesh,
+- multi-tenant server,
+- Behavior Tree workflow DSL,
+- Open-RMF-style bidding,
+- distributed consensus,
+- Rust sidecar,
+- IDE replacement,
+- automatic planning/scheduling.
+
+The remaining unimplemented first-class V1 kernel primitive is Topic / ChannelPolicy with local durable delivery; it is not a distributed transport project.
 
 ## Completion evidence
 

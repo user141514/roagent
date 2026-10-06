@@ -169,5 +169,30 @@ Supervisor acquires the existing liveliness lease for each accepted execution an
 ### Task 5.4 — Real Codex vertical smoke ✅
 A bounded real Codex 0.149.1 execution ran in an Orca-created disposable worktree using the production `CodexExecAdapter`. It wrote only the requested marker file, produced the expected normalized result, renewed its liveliness lease 29 times from explicit alive observations, committed `adapter.result` evidence, reached `succeeded`, released ResourceClaim + lease, and reconstructed the same terminal/evidence/release state after reopening SQLite. Evidence is recorded in `audits/CODEX_VERTICAL_SMOKE.md`.
 
-## Checkpoint C — Mandatory independent audit
-Repeat code/architecture and plan-drift audits before adding another provider or richer Mission Control controls.
+## Checkpoint C — Mandatory independent audit ✅ PASS / ON_PLAN
+
+Independent read-only Orca audits at candidate `cffcfdf` found no correctness blocker and no plan drift. Evidence and non-blocking deferrals are recorded in `audits/CHECKPOINT_C_STATUS.md`.
+
+Another provider or richer Mission Control is no longer blocked by this gate, but neither is the shortest remaining V1 kernel gap.
+
+## Phase 6 — Topic / Channel durable delivery
+
+The remaining first-class V1 kernel primitive is local Topic / Channel messaging. Keep it inside the existing Runtime Core + SQLite command/event model; do not introduce Redis, NATS, Zenoh, a second lifecycle owner, or a second transport daemon.
+
+### Task 6.1 — Topic identity, policy and declared subscriptions
+Add stable Topic identity, an explicit V1 ChannelPolicy, and durable declared subscriptions. The first slice supports ManagedAgent subscribers and policy metadata only; no delivery effect is accepted outside Runtime Core.
+
+### Task 6.2 — Reliable retained publish + per-subscriber delivery
+Publishing is a Runtime Core command. One accepted publish creates one durable message plus one delivery for every active declared subscriber. Command replay must not duplicate the message or fan-out deliveries.
+
+### Task 6.3 — Delivery acknowledgement + restart semantics
+Add idempotent per-delivery acknowledgement/consumption and prove pending/acknowledged delivery state reconstructs after restart without changing Task lifecycle state.
+
+### Task 6.4 — V1 ChannelPolicy enforcement
+Implement the planned local policy subset: reliability, retention/history depth and deadline/TTL. Expiry/dropping are message-delivery semantics only; they never infer Agent or Task lifecycle transitions.
+
+### Task 6.5 — In-process wakeup projection
+Add an in-process notification/wakeup mechanism derived from committed delivery state. It is an optimization/projection only; SQLite durable delivery remains authoritative.
+
+## Checkpoint D — Mandatory independent audit
+Repeat code/architecture and plan-drift audits before exposing Topic mutation controls in Mission Control or adding a distributed transport.

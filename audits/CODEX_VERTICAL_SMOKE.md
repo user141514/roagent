@@ -71,8 +71,14 @@ The machine-readable run record is kept locally at:
 
 That directory is intentionally ignored; this file is the concise committed acceptance record.
 
+## Post-fix default launcher revalidation
+
+After the bounded smoke above, commit `cffcfdf` corrected the Windows default Codex launcher path so the adapter resolves the real user-installed Codex CLI instead of an Explorer shim. Checkpoint C independently re-ran the unoverridden default path and verified that it resolves Codex CLI 0.149.1 at `C:\\Users\\Administrator\\.codex\\tools\\bin\\codex.CMD` and launches cleanly through `create_subprocess_exec`.
+
+The original bounded vertical smoke remains the end-to-end Task 5.4 evidence. The post-fix revalidation closes the launcher-specific regression without changing the accepted Runtime Core semantics.
+
 ## Verdict
 
 **PASS**
 
-Task 5.4 is accepted. Checkpoint C is now the next mandatory gate before another provider or richer Mission Control controls.
+Task 5.4 is accepted. Checkpoint C subsequently passed independent code/architecture and plan-drift audits.
