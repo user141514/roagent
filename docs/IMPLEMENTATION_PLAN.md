@@ -864,7 +864,7 @@ Acceptance:
 Real-browser evidence is recorded in
 `audits/PHASE16_MISSION_CONTROL_BILINGUAL_QA.md`.
 
-### Checkpoint M — presentation-only bilingual visual audit
+### Checkpoint M — presentation-only bilingual visual audit ✅ PASS / ON_PLAN
 
 Run an independent read-only OMP audit.
 
@@ -876,5 +876,6 @@ Audit must attack:
 - narrow-layout overflow,
 - unrelated backend/Electron scope drift.
 
-Do not accept Checkpoint M until static gates, real browser evidence and OMP
-review are green.
+Checkpoint M is accepted only after static gates, real browser evidence and
+an independent read-only OMP review are green. That acceptance is now recorded
+in `audits/CHECKPOINT_M_STATUS.md`: **PASS / ON_PLAN**, no blockers.
