@@ -166,8 +166,8 @@ Supervisor now constructs an explicit `AdapterExecutionContext` from the started
 
 Supervisor acquires the existing liveliness lease for each accepted execution and renews it only after `observe_task` returns `alive=True`. UNKNOWN or loss never extends the lease. Existing Runtime Core terminal transitions still release ResourceClaims and leases transactionally.
 
-### Task 5.4 — Real Codex vertical smoke
-Run one bounded real Codex execution in a disposable worktree/resource and prove start -> result evidence -> terminal state -> ownership release -> restart reconstruction.
+### Task 5.4 — Real Codex vertical smoke ✅
+A bounded real Codex 0.149.1 execution ran in an Orca-created disposable worktree using the production `CodexExecAdapter`. It wrote only the requested marker file, produced the expected normalized result, renewed its liveliness lease 29 times from explicit alive observations, committed `adapter.result` evidence, reached `succeeded`, released ResourceClaim + lease, and reconstructed the same terminal/evidence/release state after reopening SQLite. Evidence is recorded in `audits/CODEX_VERTICAL_SMOKE.md`.
 
 ## Checkpoint C — Mandatory independent audit
 Repeat code/architecture and plan-drift audits before adding another provider or richer Mission Control controls.
