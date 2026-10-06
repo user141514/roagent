@@ -309,3 +309,70 @@ Evidence is recorded in `audits/CHECKPOINT_F_STATUS.md`.
 
 The V1.1 stranded-execution recovery slice is accepted and complete at its
 stated boundary.
+
+## Phase 10 — V1.2 first-class Goal intent
+
+Authority: `docs/RUNTIME_V1_2_GOAL_SPEC.md`.
+
+Goal is the next product-layer object because it is upstream of planning,
+Mission Control and Artifact ownership. Keep this slice intentionally below
+planner/workflow semantics.
+
+### Task 10.1 — Schema V2 migration + Goal persistence
+
+Add schema version 2 with durable Goals and nullable Task→Goal binding.
+
+Acceptance:
+- new databases bootstrap directly at v2,
+- existing v1 databases migrate atomically to v2,
+- existing Task rows remain intact with `goal_id = NULL`,
+- migration failure does not leave a half-upgraded database,
+- Goal create/get/list are command/event backed and restart safe.
+
+### Task 10.2 — Task→Goal binding + Goal task projection
+
+Add optional `goal_id` to Task creation and Task projections.
+
+Acceptance:
+- binding an existing Goal succeeds,
+- missing Goal is rejected transactionally,
+- unbound Task behavior remains unchanged,
+- one Task has at most one Goal,
+- Goal→Task projection survives restart,
+- Task terminal transitions never mutate Goal state.
+
+### Task 10.3 — CLI + FastAPI + generated client
+
+Expose only Runtime Core Goal commands/projections through thin adapters.
+
+Acceptance:
+- CLI supports Goal create/show/list/tasks and `task create --goal-id`,
+- FastAPI exposes create/list/show/Goal-task projection,
+- OpenAPI snapshot and generated TypeScript schema remain fresh,
+- no planner/scheduler/lifecycle surface leaks in.
+
+### Task 10.4 — Minimal Runtime Inspector Goal panel
+
+Add a compact Goal panel using only the generated Runtime API.
+
+Acceptance:
+- create a Goal,
+- inspect a Goal,
+- list Tasks belonging to it,
+- browser owns no Goal lifecycle or completion state,
+- live localhost smoke proves the operator path.
+
+### Checkpoint G — V1.2 Goal audit
+
+Run an independent read-only OMP audit.
+
+Audit must attack:
+- schema v1→v2 data preservation and rollback,
+- duplicate Goal command replay,
+- missing/stale Goal binding,
+- any automatic Goal completion inference,
+- Task/Goal ownership confusion,
+- UI/API bypass,
+- planner/workflow scope leakage.
+
+Do not accept Checkpoint G until executable gates and OMP review are green.
