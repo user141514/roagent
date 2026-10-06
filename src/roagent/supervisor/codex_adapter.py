@@ -17,6 +17,7 @@ from .adapter import (
     AdapterExecutionContext,
     AdapterFeedback,
     AdapterObservation,
+    AdapterStartRejected,
 )
 
 
@@ -140,11 +141,11 @@ class CodexExecAdapter:
         context: AdapterExecutionContext,
     ) -> AdapterExecution:
         if context.worktree.task_id != context.task.task_id:
-            raise CodexExecutionError(
+            raise AdapterStartRejected(
                 "execution context task/worktree identities do not match"
             )
         if context.worktree.kind != "worktree":
-            raise CodexExecutionError(
+            raise AdapterStartRejected(
                 f"unsupported execution resource kind: {context.worktree.kind}"
             )
 
@@ -156,7 +157,7 @@ class CodexExecAdapter:
 
         worktree = Path(context.worktree.locator)
         if not worktree.is_dir():
-            raise CodexExecutionError(
+            raise AdapterStartRejected(
                 f"bound worktree does not exist: {worktree}"
             )
 

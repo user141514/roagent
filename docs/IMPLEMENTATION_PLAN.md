@@ -599,7 +599,7 @@ Acceptance:
 - restart reconstructs failed state,
 - TimeoutError/unknown behavior remains unchanged and ownership-preserving.
 
-### Task 13.3 — Codex preflight mapping
+### Task 13.3 — Codex preflight mapping ✅
 
 Map only proven before-spawn Codex validation failures.
 

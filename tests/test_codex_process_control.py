@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from roagent.runtime_core.models import ActionTask, ResourceBinding, TaskState
 from roagent.supervisor import codex_adapter
-from roagent.supervisor.adapter import AdapterExecutionContext
+from roagent.supervisor.adapter import AdapterExecutionContext, AdapterStartRejected
 from roagent.supervisor.codex_adapter import (
     CodexExecAdapter,
     CodexExecutionError,
@@ -92,6 +93,96 @@ def test_default_command_prefers_codex_wrapper_over_exe_shim(monkeypatch):
 
     assert codex_adapter._default_codex_command() == r"C:\safe\codex.CMD"
     assert calls == ["codex"]
+
+
+def test_missing_worktree_is_proven_predispatch_rejection(tmp_path, monkeypatch):
+    missing = tmp_path / "missing-worktree"
+    context = _context(missing)
+    adapter = CodexExecAdapter(codex_command="codex-test")
+
+    async def should_not_spawn(*args, **kwargs):
+        del args, kwargs
+        raise AssertionError("subprocess creation must not be attempted")
+
+    monkeypatch.setattr(
+        "roagent.supervisor.codex_adapter.asyncio.create_subprocess_exec",
+        should_not_spawn,
+    )
+
+    with pytest.raises(AdapterStartRejected, match="bound worktree does not exist"):
+        asyncio.run(adapter.start_task(context))
+
+
+@pytest.mark.parametrize(
+    ("worktree_change", "message"),
+    [
+        ({"task_id": "task_other"}, "task/worktree identities do not match"),
+        ({"kind": "not-worktree"}, "unsupported execution resource kind"),
+    ],
+)
+def test_invalid_execution_binding_is_proven_predispatch_rejection(
+    tmp_path,
+    monkeypatch,
+    worktree_change,
+    message,
+):
+    worktree = tmp_path / "bound-preflight"
+    worktree.mkdir()
+    context = _context(worktree)
+    context = replace(
+        context,
+        worktree=replace(context.worktree, **worktree_change),
+    )
+    adapter = CodexExecAdapter(codex_command="codex-test")
+
+    async def should_not_spawn(*args, **kwargs):
+        del args, kwargs
+        raise AssertionError("subprocess creation must not be attempted")
+
+    monkeypatch.setattr(
+        "roagent.supervisor.codex_adapter.asyncio.create_subprocess_exec",
+        should_not_spawn,
+    )
+
+    with pytest.raises(AdapterStartRejected, match=message):
+        asyncio.run(adapter.start_task(context))
+
+
+def test_duplicate_process_identity_is_not_predispatch_rejection(
+    tmp_path,
+    monkeypatch,
+):
+    worktree = tmp_path / "bound-duplicate"
+    worktree.mkdir()
+    process = ControllableProcess()
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        del args, kwargs
+        return process
+
+    monkeypatch.setattr(
+        "roagent.supervisor.codex_adapter.asyncio.create_subprocess_exec",
+        fake_create_subprocess_exec,
+    )
+    adapter = CodexExecAdapter(
+        codex_command="codex-test",
+        cancel_timeout_seconds=0.2,
+    )
+    context = _context(worktree)
+
+    async def scenario() -> None:
+        first = asyncio.create_task(adapter.start_task(context))
+        await asyncio.sleep(0)
+
+        with pytest.raises(CodexExecutionError) as captured:
+            await adapter.start_task(context)
+        assert not isinstance(captured.value, AdapterStartRejected)
+
+        await adapter.cancel_task(context.task)
+        with pytest.raises(CodexExecutionError):
+            await first
+
+    asyncio.run(scenario())
 
 
 def test_execution_timeout_keeps_process_registered_for_reconciliation(
