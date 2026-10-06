@@ -207,8 +207,8 @@ Keep the existing single-owner architecture. Distributed transport remains defer
 ### Task 7.1 — CLI + FastAPI Topic controls ✅
 CLI and FastAPI now expose only Runtime Core-owned Topic operations and projections: create/show Topic, subscribe/unsubscribe, publish, inspect subscriptions and retained history, inspect deadline status and pending deliveries, and acknowledge delivery. Mutations retain durable `command_id` semantics, Topic/Subscription/Delivery not-found errors map through the existing domain error contract, and neither adapter stores message state or touches SQLite directly.
 
-### Task 7.2 — Regenerate typed runtime client
-Regenerate the OpenAPI-derived TypeScript schema/client and keep the codegen freshness check authoritative.
+### Task 7.2 — Regenerate typed runtime client ✅
+The FastAPI OpenAPI snapshot and generated `schema.d.ts` now include the audited Topic/Subscription/Publish/Ack/projection routes. The existing SHA-256 freshness guard remains authoritative, `openapi-typescript` generation succeeds, and the strict TypeScript client typecheck passes.
 
 ### Task 7.3 — Minimal Mission Control Topic panel
 Add a small Topic/Channel panel to the existing React inspector for local Topic operations and delivery inspection. No distributed transport, workflow canvas or polished orchestration UI.

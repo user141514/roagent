@@ -25,6 +25,79 @@
         "title": "AgentCreateRequest",
         "type": "object"
       },
+      "ChannelDurability": {
+        "enum": [
+          "retained",
+          "volatile"
+        ],
+        "title": "ChannelDurability",
+        "type": "string"
+      },
+      "ChannelHistory": {
+        "enum": [
+          "keep_last",
+          "keep_all"
+        ],
+        "title": "ChannelHistory",
+        "type": "string"
+      },
+      "ChannelPolicyView": {
+        "properties": {
+          "deadline_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Seconds"
+          },
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "durability": {
+            "$ref": "#/components/schemas/ChannelDurability"
+          },
+          "history": {
+            "$ref": "#/components/schemas/ChannelHistory"
+          },
+          "reliability": {
+            "$ref": "#/components/schemas/ChannelReliability"
+          },
+          "ttl_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttl Seconds"
+          }
+        },
+        "required": [
+          "reliability",
+          "durability",
+          "history",
+          "depth",
+          "ttl_seconds",
+          "deadline_seconds"
+        ],
+        "title": "ChannelPolicyView",
+        "type": "object"
+      },
+      "ChannelReliability": {
+        "enum": [
+          "reliable",
+          "best_effort"
+        ],
+        "title": "ChannelReliability",
+        "type": "string"
+      },
       "CommandReceiptView": {
         "properties": {
           "command_id": {
@@ -382,6 +455,306 @@
         "title": "TaskView",
         "type": "object"
       },
+      "TopicCreateRequest": {
+        "properties": {
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id"
+          },
+          "deadline_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Seconds"
+          },
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "durability": {
+            "$ref": "#/components/schemas/ChannelDurability"
+          },
+          "history": {
+            "$ref": "#/components/schemas/ChannelHistory"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "payload_schema": {
+            "title": "Payload Schema",
+            "type": "string"
+          },
+          "reliability": {
+            "$ref": "#/components/schemas/ChannelReliability"
+          },
+          "ttl_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttl Seconds"
+          }
+        },
+        "required": [
+          "name",
+          "payload_schema",
+          "reliability",
+          "durability",
+          "history",
+          "depth"
+        ],
+        "title": "TopicCreateRequest",
+        "type": "object"
+      },
+      "TopicDeadlineView": {
+        "properties": {
+          "missed": {
+            "title": "Missed",
+            "type": "boolean"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic_id",
+          "missed"
+        ],
+        "title": "TopicDeadlineView",
+        "type": "object"
+      },
+      "TopicDeliveryAckRequest": {
+        "properties": {
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id"
+          },
+          "subscriber_agent_id": {
+            "title": "Subscriber Agent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriber_agent_id"
+        ],
+        "title": "TopicDeliveryAckRequest",
+        "type": "object"
+      },
+      "TopicDeliveryView": {
+        "properties": {
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivery_id": {
+            "title": "Delivery Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "subscriber_agent_id": {
+            "title": "Subscriber Agent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id",
+          "message_id",
+          "subscriber_agent_id",
+          "created_at",
+          "acknowledged_at"
+        ],
+        "title": "TopicDeliveryView",
+        "type": "object"
+      },
+      "TopicMessageView": {
+        "properties": {
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "published_at": {
+            "title": "Published At",
+            "type": "string"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "topic_id",
+          "payload",
+          "published_at"
+        ],
+        "title": "TopicMessageView",
+        "type": "object"
+      },
+      "TopicPublishRequest": {
+        "properties": {
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "title": "TopicPublishRequest",
+        "type": "object"
+      },
+      "TopicSubscriptionCreateRequest": {
+        "properties": {
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id"
+          },
+          "subscriber_agent_id": {
+            "title": "Subscriber Agent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriber_agent_id"
+        ],
+        "title": "TopicSubscriptionCreateRequest",
+        "type": "object"
+      },
+      "TopicSubscriptionView": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "subscriber_agent_id": {
+            "title": "Subscriber Agent Id",
+            "type": "string"
+          },
+          "subscription_id": {
+            "title": "Subscription Id",
+            "type": "string"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscription_id",
+          "topic_id",
+          "subscriber_agent_id",
+          "created_at",
+          "removed_at"
+        ],
+        "title": "TopicSubscriptionView",
+        "type": "object"
+      },
+      "TopicView": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "payload_schema": {
+            "title": "Payload Schema",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ChannelPolicyView"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic_id",
+          "name",
+          "payload_schema",
+          "policy",
+          "created_at"
+        ],
+        "title": "TopicView",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -564,6 +937,49 @@
           }
         },
         "summary": "Configure Agent"
+      }
+    },
+    "/agents/{agent_id}/pending-topic-deliveries": {
+      "get": {
+        "operationId": "pending_topic_deliveries_agents__agent_id__pending_topic_deliveries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TopicDeliveryView"
+                  },
+                  "title": "Response Pending Topic Deliveries Agents  Agent Id  Pending Topic Deliveries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pending Topic Deliveries"
       }
     },
     "/events": {
@@ -760,6 +1176,55 @@
         "summary": "Claim Resource"
       }
     },
+    "/subscriptions/{subscription_id}/remove": {
+      "post": {
+        "operationId": "unsubscribe_topic_subscriptions__subscription_id__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceiptView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unsubscribe Topic"
+      }
+    },
     "/tasks": {
       "post": {
         "operationId": "create_task_tasks_post",
@@ -835,6 +1300,363 @@
           }
         },
         "summary": "Get Task"
+      }
+    },
+    "/topic-deliveries/{delivery_id}/acknowledge": {
+      "post": {
+        "operationId": "acknowledge_topic_delivery_topic_deliveries__delivery_id__acknowledge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicDeliveryAckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceiptView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Acknowledge Topic Delivery"
+      }
+    },
+    "/topics": {
+      "post": {
+        "operationId": "create_topic_topics_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceiptView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Topic"
+      }
+    },
+    "/topics/{topic_id}": {
+      "get": {
+        "operationId": "get_topic_topics__topic_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Topic"
+      }
+    },
+    "/topics/{topic_id}/deadline": {
+      "get": {
+        "operationId": "topic_deadline_topics__topic_id__deadline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicDeadlineView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Topic Deadline"
+      }
+    },
+    "/topics/{topic_id}/messages": {
+      "post": {
+        "operationId": "publish_topic_topics__topic_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicPublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceiptView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Topic"
+      }
+    },
+    "/topics/{topic_id}/retained": {
+      "get": {
+        "operationId": "retained_topic_messages_topics__topic_id__retained_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TopicMessageView"
+                  },
+                  "title": "Response Retained Topic Messages Topics  Topic Id  Retained Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retained Topic Messages"
+      }
+    },
+    "/topics/{topic_id}/subscriptions": {
+      "get": {
+        "operationId": "list_topic_subscriptions_topics__topic_id__subscriptions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active_only",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Active Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TopicSubscriptionView"
+                  },
+                  "title": "Response List Topic Subscriptions Topics  Topic Id  Subscriptions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Topic Subscriptions"
+      },
+      "post": {
+        "operationId": "subscribe_topic_topics__topic_id__subscriptions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicSubscriptionCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceiptView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subscribe Topic"
       }
     }
   }
