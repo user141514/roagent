@@ -810,3 +810,68 @@ Independent audit evidence is recorded in
 
 The V1.7 runnable Task-provisioning slice is accepted and complete at its stated
 boundary.
+
+## Phase 16 — Mission Control bilingual visual unification
+
+Authority: `frontend/DESIGN.md`.
+
+This is a presentation-only slice. It completes the bilingual and art-directed
+Mission Control requirement across all beginner-facing workspaces without
+changing Runtime Core, FastAPI contracts, lifecycle state, resource ownership or
+execution semantics.
+
+### Task 16.1 — Consolidate bilingual frontend copy
+
+Move remaining beginner-facing Overview / Goals / Artifacts / Channels / Events /
+Inspector strings into the bilingual copy layer.
+
+Acceptance:
+- Chinese-primary + concise English-secondary labels on all core workspace
+  titles, primary actions, empty states and operational facts,
+- user-entered product data is not translated,
+- protocol enums/ids remain exact machine values where precision matters,
+- local validation/error copy is bilingual,
+- business components do not add a second runtime state owner.
+
+### Task 16.2 — Art-directed workspace composition
+
+Bring the remaining workspaces up to the same product-quality visual language as
+the V1.7 Task flow.
+
+Acceptance:
+- Overview becomes an intentional product landing surface rather than four flat
+  admin cards,
+- Goal / Artifact / Channel / Event workspaces receive consistent visual
+  hierarchy and bilingual section framing,
+- art direction uses restrained operational geometry/material depth rather than a
+  generic gradient AI dashboard,
+- list/detail density remains suitable for real operation,
+- no change to Runtime API behavior or data ownership.
+
+### Task 16.3 — Whole-Mission-Control browser QA
+
+Run real localhost browser visual QA for all six workspaces.
+
+Acceptance:
+- Overview, Goals, Tasks, Artifacts, Channels and Events all render bilingual
+  primary UI,
+- desktop hierarchy and narrow layout are coherent,
+- no horizontal overflow,
+- no Vite error overlay,
+- browser console/runtime issues are zero,
+- all existing product actions remain reachable.
+
+### Checkpoint M — presentation-only bilingual visual audit
+
+Run an independent read-only OMP audit.
+
+Audit must attack:
+- frontend copy/style changes accidentally altering Runtime behavior,
+- hard-coded durable state or lifecycle truth in UI,
+- missing bilingual coverage on core beginner-facing flows,
+- visual hierarchy regressions that hide operational controls,
+- narrow-layout overflow,
+- unrelated backend/Electron scope drift.
+
+Do not accept Checkpoint M until static gates, real browser evidence and OMP
+review are green.
