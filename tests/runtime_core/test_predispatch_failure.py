@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from roagent.runtime_core.errors import EvidenceError
-from roagent.runtime_core.models import TaskState
+from roagent.runtime_core.models import ObservationClass, TaskState
 from roagent.runtime_core.runtime import RuntimeCore
 from roagent.supervisor.adapter import AdapterStartRejected
 from roagent.supervisor.supervisor import Supervisor
@@ -104,6 +104,55 @@ def test_predispatch_rejection_fails_task_releases_ownership_and_survives_restar
         assert failed.state is TaskState.FAILED
         assert failed.evidence_observation_id is not None
         assert reopened.list_active_resource_claims(resource_id) == []
+
+
+def test_wrong_incarnation_start_rejection_cannot_be_recorded(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        task_id, resource_id = _prepared_task(runtime, suffix="wrong-incarnation")
+        runtime.start_task(command_id="start-wrong-incarnation", task_id=task_id)
+
+        with pytest.raises(EvidenceError, match="does not match active execution"):
+            runtime._record_adapter_start_rejection(
+                command_id="wrong-incarnation-rejection",
+                task_id=task_id,
+                incarnation_id="inc_stale",
+                reason="preflight rejected",
+            )
+
+        assert runtime.get_task(task_id).state is TaskState.RUNNING
+        assert len(runtime.list_active_resource_claims(resource_id)) == 1
+
+
+def test_malformed_observed_start_rejection_cannot_fail_running_task(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        task_id, resource_id = _prepared_task(runtime, suffix="malformed")
+        started = runtime.start_task(command_id="start-malformed", task_id=task_id)
+        incarnation_id = started.result["incarnation_id"]
+
+        malformed = runtime._record_observation(
+            command_id="malformed-start-rejected",
+            classification=ObservationClass.OBSERVED,
+            source="agent-adapter",
+            kind="adapter.start_rejected",
+            subject_id=task_id,
+            value={
+                "rejected": True,
+                "external_effect_started": True,
+                "reason": "claims preflight but external effect already started",
+            },
+            incarnation_id=incarnation_id,
+            required_state=TaskState.RUNNING,
+        )
+
+        with pytest.raises(EvidenceError):
+            runtime.fail_task(
+                command_id="invalid-malformed-fail",
+                task_id=task_id,
+                evidence_observation_id=malformed.result["observation_id"],
+            )
+
+        assert runtime.get_task(task_id).state is TaskState.RUNNING
+        assert len(runtime.list_active_resource_claims(resource_id)) == 1
 
 
 def test_reported_start_rejection_cannot_fail_running_task(tmp_path):
