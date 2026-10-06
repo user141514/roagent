@@ -5,20 +5,74 @@ import type { components } from "./runtime-client/schema";
 
 type TaskView = components["schemas"]["TaskView"];
 type EventView = components["schemas"]["EventView"];
+type CommandReceiptView = components["schemas"]["CommandReceiptView"];
+type TopicView = components["schemas"]["TopicView"];
+type TopicSubscriptionView = components["schemas"]["TopicSubscriptionView"];
+type TopicMessageView = components["schemas"]["TopicMessageView"];
+type TopicDeliveryView = components["schemas"]["TopicDeliveryView"];
+type TopicDeadlineView = components["schemas"]["TopicDeadlineView"];
+type ChannelReliability = components["schemas"]["ChannelReliability"];
+type ChannelDurability = components["schemas"]["ChannelDurability"];
+type ChannelHistory = components["schemas"]["ChannelHistory"];
 
 function JsonBlock({ value }: { value: unknown }) {
   return <pre>{JSON.stringify(value, null, 2)}</pre>;
 }
 
+function errorText(error: unknown) {
+  return typeof error === "string" ? error : JSON.stringify(error);
+}
+
+function parseObjectJson(value: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(value);
+  if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") {
+    throw new Error("Payload must be a JSON object.");
+  }
+  return parsed as Record<string, unknown>;
+}
+
 export function App() {
   const client = useMemo(() => createRuntimeClient(window.location.origin), []);
   const [health, setHealth] = useState<unknown>({ status: "loading" });
+
   const [taskId, setTaskId] = useState("");
   const [task, setTask] = useState<TaskView | null>(null);
   const [taskError, setTaskError] = useState("");
+
   const [aggregateId, setAggregateId] = useState("");
   const [events, setEvents] = useState<EventView[]>([]);
   const [eventsError, setEventsError] = useState("");
+
+  const [topicName, setTopicName] = useState("review.verdict");
+  const [payloadSchema, setPayloadSchema] = useState("review.verdict/v1");
+  const [reliability, setReliability] =
+    useState<ChannelReliability>("reliable");
+  const [durability, setDurability] =
+    useState<ChannelDurability>("retained");
+  const [history, setHistory] = useState<ChannelHistory>("keep_all");
+  const [depth, setDepth] = useState("10");
+
+  const [topicId, setTopicId] = useState("");
+  const [topic, setTopic] = useState<TopicView | null>(null);
+  const [subscriptions, setSubscriptions] = useState<TopicSubscriptionView[]>(
+    [],
+  );
+  const [retained, setRetained] = useState<TopicMessageView[]>([]);
+  const [deadline, setDeadline] = useState<TopicDeadlineView | null>(null);
+  const [topicMutation, setTopicMutation] =
+    useState<CommandReceiptView | null>(null);
+  const [topicError, setTopicError] = useState("");
+
+  const [subscriberAgentId, setSubscriberAgentId] = useState("");
+  const [publishPayload, setPublishPayload] = useState(
+    '{"decision":"PASS"}',
+  );
+
+  const [pendingAgentId, setPendingAgentId] = useState("");
+  const [pendingDeliveries, setPendingDeliveries] = useState<
+    TopicDeliveryView[]
+  >([]);
+  const [deliveryError, setDeliveryError] = useState("");
 
   useEffect(() => {
     void (async () => {
@@ -42,7 +96,7 @@ export function App() {
       params: { path: { task_id: id } },
     });
     if (error) {
-      setTaskError(JSON.stringify(error));
+      setTaskError(errorText(error));
       return;
     }
     setTask(data ?? null);
@@ -59,11 +113,209 @@ export function App() {
       },
     });
     if (error) {
-      setEventsError(JSON.stringify(error));
+      setEventsError(errorText(error));
       setEvents([]);
       return;
     }
     setEvents(data ?? []);
+  }
+
+  async function loadTopic(id: string) {
+    setTopicError("");
+
+    const [topicResponse, subscriptionsResponse, retainedResponse, deadlineResponse] =
+      await Promise.all([
+        client.GET("/topics/{topic_id}", {
+          params: { path: { topic_id: id } },
+        }),
+        client.GET("/topics/{topic_id}/subscriptions", {
+          params: { path: { topic_id: id } },
+        }),
+        client.GET("/topics/{topic_id}/retained", {
+          params: { path: { topic_id: id } },
+        }),
+        client.GET("/topics/{topic_id}/deadline", {
+          params: { path: { topic_id: id } },
+        }),
+      ]);
+
+    const error =
+      topicResponse.error ??
+      subscriptionsResponse.error ??
+      retainedResponse.error ??
+      deadlineResponse.error;
+
+    if (error) {
+      setTopicError(errorText(error));
+      return;
+    }
+
+    setTopic(topicResponse.data ?? null);
+    setSubscriptions(subscriptionsResponse.data ?? []);
+    setRetained(retainedResponse.data ?? []);
+    setDeadline(deadlineResponse.data ?? null);
+  }
+
+  async function createTopic(event: FormEvent) {
+    event.preventDefault();
+    setTopicError("");
+    setTopicMutation(null);
+
+    const topicDepth = Number(depth);
+    if (!Number.isInteger(topicDepth) || topicDepth <= 0) {
+      setTopicError("Depth must be a positive integer.");
+      return;
+    }
+
+    const { data, error } = await client.POST("/topics", {
+      body: {
+        name: topicName,
+        payload_schema: payloadSchema,
+        reliability,
+        durability,
+        history,
+        depth: topicDepth,
+      },
+    });
+
+    if (error) {
+      setTopicError(errorText(error));
+      return;
+    }
+
+    setTopicMutation(data ?? null);
+    const createdId = data?.result.topic_id;
+    if (typeof createdId === "string") {
+      setTopicId(createdId);
+      await loadTopic(createdId);
+    }
+  }
+
+  async function inspectTopic(event: FormEvent) {
+    event.preventDefault();
+    const id = topicId.trim();
+    if (!id) {
+      setTopicError("Enter a topic id.");
+      return;
+    }
+    await loadTopic(id);
+  }
+
+  async function subscribeTopic(event: FormEvent) {
+    event.preventDefault();
+    const id = topicId.trim();
+    const agentId = subscriberAgentId.trim();
+    if (!id || !agentId) {
+      setTopicError("Topic id and subscriber agent id are required.");
+      return;
+    }
+
+    const { data, error } = await client.POST(
+      "/topics/{topic_id}/subscriptions",
+      {
+        params: { path: { topic_id: id } },
+        body: { subscriber_agent_id: agentId },
+      },
+    );
+    if (error) {
+      setTopicError(errorText(error));
+      return;
+    }
+    setTopicMutation(data ?? null);
+    await loadTopic(id);
+  }
+
+  async function unsubscribeTopic(subscriptionId: string) {
+    const { data, error } = await client.POST(
+      "/subscriptions/{subscription_id}/remove",
+      {
+        params: { path: { subscription_id: subscriptionId } },
+        body: {},
+      },
+    );
+    if (error) {
+      setTopicError(errorText(error));
+      return;
+    }
+    setTopicMutation(data ?? null);
+    if (topicId.trim()) {
+      await loadTopic(topicId.trim());
+    }
+  }
+
+  async function publishTopic(event: FormEvent) {
+    event.preventDefault();
+    const id = topicId.trim();
+    if (!id) {
+      setTopicError("Enter a topic id.");
+      return;
+    }
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = parseObjectJson(publishPayload);
+    } catch (error) {
+      setTopicError(error instanceof Error ? error.message : String(error));
+      return;
+    }
+
+    const { data, error } = await client.POST("/topics/{topic_id}/messages", {
+      params: { path: { topic_id: id } },
+      body: { payload },
+    });
+    if (error) {
+      setTopicError(errorText(error));
+      return;
+    }
+    setTopicMutation(data ?? null);
+    await loadTopic(id);
+  }
+
+  async function refreshPending(agentId: string) {
+    const { data, error } = await client.GET(
+      "/agents/{agent_id}/pending-topic-deliveries",
+      {
+        params: { path: { agent_id: agentId } },
+      },
+    );
+    if (error) {
+      setDeliveryError(errorText(error));
+      setPendingDeliveries([]);
+      return;
+    }
+    setDeliveryError("");
+    setPendingDeliveries(data ?? []);
+  }
+
+  async function loadPending(event: FormEvent) {
+    event.preventDefault();
+    const agentId = pendingAgentId.trim();
+    if (!agentId) {
+      setDeliveryError("Enter a subscriber agent id.");
+      return;
+    }
+    await refreshPending(agentId);
+  }
+
+  async function acknowledgeDelivery(deliveryId: string) {
+    const agentId = pendingAgentId.trim();
+    if (!agentId) {
+      setDeliveryError("Enter the subscriber agent id that owns this delivery.");
+      return;
+    }
+
+    const { error } = await client.POST(
+      "/topic-deliveries/{delivery_id}/acknowledge",
+      {
+        params: { path: { delivery_id: deliveryId } },
+        body: { subscriber_agent_id: agentId },
+      },
+    );
+    if (error) {
+      setDeliveryError(errorText(error));
+      return;
+    }
+    await refreshPending(agentId);
   }
 
   return (
@@ -72,7 +324,7 @@ export function App() {
         <p className="eyebrow">RoAgent Runtime V1</p>
         <h1>Runtime Inspector</h1>
         <p className="subtitle">
-          Read-only view over the authoritative Runtime Core.
+          Operator views and local controls over the authoritative Runtime Core.
         </p>
       </header>
 
@@ -94,6 +346,189 @@ export function App() {
         </form>
         {taskError ? <p className="error">{taskError}</p> : null}
         {task ? <JsonBlock value={task} /> : null}
+      </section>
+
+      <section>
+        <h2>Topic / Channel</h2>
+        <p className="hint">
+          Controls call Runtime Core commands directly; the browser stores no
+          delivery truth.
+        </p>
+
+        <h3>Create topic</h3>
+        <form className="form-grid" onSubmit={createTopic}>
+          <input
+            aria-label="Topic name"
+            value={topicName}
+            onChange={(event) => setTopicName(event.target.value)}
+            placeholder="review.verdict"
+          />
+          <input
+            aria-label="Payload schema"
+            value={payloadSchema}
+            onChange={(event) => setPayloadSchema(event.target.value)}
+            placeholder="review.verdict/v1"
+          />
+          <select
+            aria-label="Reliability"
+            value={reliability}
+            onChange={(event) =>
+              setReliability(event.target.value as ChannelReliability)
+            }
+          >
+            <option value="reliable">reliable</option>
+            <option value="best_effort">best_effort</option>
+          </select>
+          <select
+            aria-label="Durability"
+            value={durability}
+            onChange={(event) =>
+              setDurability(event.target.value as ChannelDurability)
+            }
+          >
+            <option value="retained">retained</option>
+            <option value="volatile">volatile</option>
+          </select>
+          <select
+            aria-label="History"
+            value={history}
+            onChange={(event) =>
+              setHistory(event.target.value as ChannelHistory)
+            }
+          >
+            <option value="keep_all">keep_all</option>
+            <option value="keep_last">keep_last</option>
+          </select>
+          <input
+            aria-label="History depth"
+            inputMode="numeric"
+            value={depth}
+            onChange={(event) => setDepth(event.target.value)}
+            placeholder="10"
+          />
+          <button type="submit">Create topic</button>
+        </form>
+
+        <h3>Inspect topic</h3>
+        <form onSubmit={inspectTopic}>
+          <input
+            aria-label="Topic id"
+            value={topicId}
+            onChange={(event) => setTopicId(event.target.value)}
+            placeholder="topic_..."
+          />
+          <button type="submit">Load topic</button>
+        </form>
+
+        <div className="two-column">
+          <div>
+            <h3>Subscribe</h3>
+            <form onSubmit={subscribeTopic}>
+              <input
+                aria-label="Subscriber agent id"
+                value={subscriberAgentId}
+                onChange={(event) => setSubscriberAgentId(event.target.value)}
+                placeholder="agent_..."
+              />
+              <button type="submit">Subscribe</button>
+            </form>
+          </div>
+          <div>
+            <h3>Publish</h3>
+            <form onSubmit={publishTopic}>
+              <input
+                aria-label="Publish JSON"
+                value={publishPayload}
+                onChange={(event) => setPublishPayload(event.target.value)}
+                placeholder='{"value":1}'
+              />
+              <button type="submit">Publish</button>
+            </form>
+          </div>
+        </div>
+
+        {topicError ? <p className="error">{topicError}</p> : null}
+        {topicMutation ? (
+          <div className="result-block">
+            <h3>Last command receipt</h3>
+            <JsonBlock value={topicMutation} />
+          </div>
+        ) : null}
+
+        {topic ? (
+          <div className="topic-results">
+            <div>
+              <h3>Topic</h3>
+              <JsonBlock value={topic} />
+            </div>
+            <div>
+              <h3>Deadline</h3>
+              <JsonBlock value={deadline} />
+            </div>
+            <div>
+              <h3>Retained messages</h3>
+              <JsonBlock value={retained} />
+            </div>
+            <div>
+              <h3>Subscriptions</h3>
+              {subscriptions.length ? (
+                <ul className="plain-list">
+                  {subscriptions.map((subscription) => (
+                    <li key={subscription.subscription_id}>
+                      <code>{subscription.subscriber_agent_id}</code>
+                      <button
+                        className="secondary"
+                        type="button"
+                        onClick={() =>
+                          void unsubscribeTopic(subscription.subscription_id)
+                        }
+                      >
+                        Unsubscribe
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="hint">No active subscriptions.</p>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section>
+        <h2>Pending Topic deliveries</h2>
+        <form onSubmit={loadPending}>
+          <input
+            aria-label="Pending delivery agent id"
+            value={pendingAgentId}
+            onChange={(event) => setPendingAgentId(event.target.value)}
+            placeholder="agent_..."
+          />
+          <button type="submit">Load pending</button>
+        </form>
+        {deliveryError ? <p className="error">{deliveryError}</p> : null}
+        {pendingDeliveries.length ? (
+          <ul className="plain-list">
+            {pendingDeliveries.map((delivery) => (
+              <li key={delivery.delivery_id}>
+                <span>
+                  <code>{delivery.delivery_id}</code>
+                  <small>message {delivery.message_id}</small>
+                </span>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => void acknowledgeDelivery(delivery.delivery_id)}
+                >
+                  Acknowledge
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="hint">No pending deliveries loaded.</p>
+        )}
       </section>
 
       <section>

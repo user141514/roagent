@@ -210,5 +210,5 @@ CLI and FastAPI now expose only Runtime Core-owned Topic operations and projecti
 ### Task 7.2 — Regenerate typed runtime client ✅
 The FastAPI OpenAPI snapshot and generated `schema.d.ts` now include the audited Topic/Subscription/Publish/Ack/projection routes. The existing SHA-256 freshness guard remains authoritative, `openapi-typescript` generation succeeds, and the strict TypeScript client typecheck passes.
 
-### Task 7.3 — Minimal Mission Control Topic panel
-Add a small Topic/Channel panel to the existing React inspector for local Topic operations and delivery inspection. No distributed transport, workflow canvas or polished orchestration UI.
+### Task 7.3 — Minimal Mission Control Topic panel ✅
+The existing React/Vite Runtime Inspector now includes a compact Topic/Channel operator panel using only the generated OpenAPI client. It can create/inspect Topics, subscribe/unsubscribe Agents, publish JSON payloads, inspect retained history and deadline status, load pending deliveries and acknowledge them. The browser keeps no authoritative message state; mutations are followed by fresh Runtime API projections. Vite dev/preview proxies only the existing local Runtime API. Strict TypeScript typecheck, production build, Python tests and ruff are all green.

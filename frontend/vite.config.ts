@@ -7,22 +7,23 @@ const proxy = {
   changeOrigin: false,
 };
 
+const runtimeProxy = {
+  "/health": proxy,
+  "/agents": proxy,
+  "/tasks": proxy,
+  "/leases": proxy,
+  "/topics": proxy,
+  "/subscriptions": proxy,
+  "/topic-deliveries": proxy,
+  "/events": proxy,
+};
+
 export default defineConfig({
   plugins: [react()],
   server: {
-    proxy: {
-      "/health": proxy,
-      "/tasks": proxy,
-      "/leases": proxy,
-      "/events": proxy,
-    },
+    proxy: runtimeProxy,
   },
   preview: {
-    proxy: {
-      "/health": proxy,
-      "/tasks": proxy,
-      "/leases": proxy,
-      "/events": proxy,
-    },
+    proxy: runtimeProxy,
   },
 });
