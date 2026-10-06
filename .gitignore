@@ -20,3 +20,6 @@ references/frontend/*/
 
 # Raw audit transcripts and emergency patches are local evidence; commit concise audit summaries instead.
 audits/results/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
