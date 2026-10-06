@@ -13,7 +13,7 @@ def test_fastapi_adapter_builds_objects_and_returns_structured_state(tmp_path):
         health = client.get("/health")
         assert health.status_code == 200
         assert health.json()["ready"] is True
-        assert health.json()["schema_version"] == 2
+        assert health.json()["schema_version"] == 3
 
         agent = client.post("/agents", json={"name": "worker"})
         assert agent.status_code == 200

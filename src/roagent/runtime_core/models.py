@@ -85,6 +85,16 @@ class Goal:
 
 
 @dataclass(frozen=True, slots=True)
+class Artifact:
+    artifact_id: str
+    task_id: str
+    name: str
+    kind: str
+    locator: str
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
 class ManagedAgent:
     agent_id: str
     name: str

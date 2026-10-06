@@ -397,7 +397,7 @@ Artifact closes the remaining beginner-facing product object while preserving
 the existing separation between execution result, evidence, resource ownership
 and user-visible durable output references.
 
-### Task 11.1 — Schema V3 migration + Artifact persistence
+### Task 11.1 — Schema V3 migration + Artifact persistence ✅
 
 Add schema version 3 with durable Artifact references bound to existing Tasks.
 

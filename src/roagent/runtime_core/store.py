@@ -10,7 +10,7 @@ from typing import Any
 
 from .errors import RuntimeInvariantError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _INITIAL_SCHEMA = """
 CREATE TABLE IF NOT EXISTS agents (
@@ -89,6 +89,18 @@ CREATE TABLE IF NOT EXISTS tasks (
 
 CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent_id, state);
 CREATE INDEX IF NOT EXISTS idx_tasks_goal ON tasks(goal_id, state);
+
+CREATE TABLE IF NOT EXISTS artifacts (
+    artifact_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES tasks(task_id),
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    locator TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_artifacts_task
+    ON artifacts(task_id, created_at);
 
 CREATE TABLE IF NOT EXISTS topics (
     topic_id TEXT PRIMARY KEY,
@@ -212,6 +224,20 @@ ALTER TABLE tasks ADD COLUMN goal_id TEXT REFERENCES goals(goal_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_goal ON tasks(goal_id, state);
 """
 
+_MIGRATION_2_TO_3 = """
+CREATE TABLE IF NOT EXISTS artifacts (
+    artifact_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES tasks(task_id),
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    locator TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_artifacts_task
+    ON artifacts(task_id, created_at);
+"""
+
 
 class SQLiteStore:
     """Owns the SQLite connection and transaction boundary for Runtime Core."""
@@ -232,7 +258,7 @@ class SQLiteStore:
             raise RuntimeInvariantError(
                 f"database schema {current} is newer than runtime schema {SCHEMA_VERSION}"
             )
-        if current not in (0, 1, SCHEMA_VERSION):
+        if current not in (0, 1, 2, SCHEMA_VERSION):
             raise RuntimeInvariantError(
                 f"database schema {current} is unsupported before the first public release"
             )
@@ -240,7 +266,13 @@ class SQLiteStore:
         if current == 0:
             body = _INITIAL_SCHEMA
         elif current == 1:
-            body = f"{_MIGRATION_1_TO_2}\n{_INITIAL_SCHEMA}"
+            body = (
+                f"{_MIGRATION_1_TO_2}\n"
+                f"{_MIGRATION_2_TO_3}\n"
+                f"{_INITIAL_SCHEMA}"
+            )
+        elif current == 2:
+            body = f"{_MIGRATION_2_TO_3}\n{_INITIAL_SCHEMA}"
         else:
             body = _INITIAL_SCHEMA
 

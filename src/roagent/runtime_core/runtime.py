@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from .errors import (
     AgentNotFoundError,
+    ArtifactNotFoundError,
     CommandConflictError,
     EvidenceError,
     GoalNotFoundError,
@@ -40,6 +41,7 @@ from .errors import (
 from .models import (
     ActionTask,
     AgentState,
+    Artifact,
     ChannelDurability,
     ChannelHistory,
     ChannelPolicy,
@@ -218,6 +220,104 @@ class RuntimeCore:
             )
             for row in rows
         ]
+
+    # ------------------------------------------------------------------
+    # Artifact references
+    # ------------------------------------------------------------------
+
+    def create_artifact(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        name: str,
+        kind: str,
+        locator: str,
+    ) -> CommandReceipt:
+        normalized_name = name.strip()
+        normalized_kind = kind.strip()
+        normalized_locator = locator.strip()
+        if not normalized_name:
+            raise ValueError("artifact name must be non-empty")
+        if not normalized_kind:
+            raise ValueError("artifact kind must be non-empty")
+        if not normalized_locator:
+            raise ValueError("artifact locator must be non-empty")
+
+        payload = {
+            "task_id": task_id,
+            "name": normalized_name,
+            "kind": normalized_kind,
+            "locator": normalized_locator,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task_row = connection.execute(
+                "SELECT 1 FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(task_id)
+
+            artifact_id = f"artifact_{uuid4().hex}"
+            now = _utc_now()
+            connection.execute(
+                "INSERT INTO artifacts(artifact_id, task_id, name, kind, locator, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    artifact_id,
+                    task_id,
+                    normalized_name,
+                    normalized_kind,
+                    normalized_locator,
+                    now,
+                ),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="artifact.created",
+                aggregate_type="artifact",
+                aggregate_id=artifact_id,
+                payload={
+                    "task_id": task_id,
+                    "name": normalized_name,
+                    "kind": normalized_kind,
+                    "locator": normalized_locator,
+                },
+            )
+            return {
+                "artifact_id": artifact_id,
+                "task_id": task_id,
+                "name": normalized_name,
+                "kind": normalized_kind,
+                "locator": normalized_locator,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="artifact.create",
+            target_id="artifact:new",
+            payload=payload,
+            effect=effect,
+        )
+
+    def get_artifact(self, artifact_id: str) -> Artifact:
+        row = self.__store.fetchone(
+            "SELECT artifact_id, task_id, name, kind, locator, created_at "
+            "FROM artifacts WHERE artifact_id = ?",
+            (artifact_id,),
+        )
+        if row is None:
+            raise ArtifactNotFoundError(artifact_id)
+        return Artifact(
+            artifact_id=row["artifact_id"],
+            task_id=row["task_id"],
+            name=row["name"],
+            kind=row["kind"],
+            locator=row["locator"],
+            created_at=row["created_at"],
+        )
 
     # ------------------------------------------------------------------
     # ManagedAgent lifecycle

@@ -21,6 +21,10 @@ class GoalNotFoundError(RuntimeCoreError):
     """A requested user Goal does not exist."""
 
 
+class ArtifactNotFoundError(RuntimeCoreError):
+    """A requested durable Artifact reference does not exist."""
+
+
 class TaskNotFoundError(RuntimeCoreError):
     """A requested action task does not exist."""
 

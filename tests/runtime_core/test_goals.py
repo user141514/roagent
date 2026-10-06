@@ -110,7 +110,7 @@ def test_goal_creation_is_replay_safe_and_restart_persistent(tmp_path):
         assert [event.event_type for event in goal_events] == ["goal.created"]
 
     with RuntimeCore(db_path) as reopened:
-        assert reopened.schema_version == 2
+        assert reopened.schema_version == 3
         goal = reopened.get_goal(goal_id)
         assert goal.title == "Ship reliable local agent runtime"
         assert goal.acceptance_criteria == "User can recover a stranded task safely."
@@ -142,12 +142,12 @@ def test_goal_creation_rejects_empty_fields(
         )
 
 
-def test_schema_v1_migrates_to_v2_without_changing_existing_task(tmp_path):
+def test_schema_v1_migrates_to_current_without_changing_existing_task(tmp_path):
     db_path = tmp_path / "runtime.sqlite3"
     task_id = _create_v1_database(db_path)
 
     with RuntimeCore(db_path) as runtime:
-        assert runtime.schema_version == 2
+        assert runtime.schema_version == 3
 
         task = runtime.get_task(task_id)
         assert task.task_id == task_id
@@ -172,7 +172,7 @@ def test_schema_v1_migrates_to_v2_without_changing_existing_task(tmp_path):
             (task_id,),
         ).fetchone()[0]
 
-    assert user_version == 2
+    assert user_version == 3
     assert "goal_id" in task_columns
     assert legacy_goal_id is None
 
