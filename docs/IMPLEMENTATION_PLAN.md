@@ -542,11 +542,11 @@ Acceptance:
 - frontend inventory arrays are disposable read projections only,
 - desktop/narrow browser QA passes.
 
-### Checkpoint I — V1.4 inventory audit
+### Checkpoint I — V1.4 inventory audit ✅ PASS / ON_PLAN
 
-Run an independent read-only OMP audit.
+Independent OMP review found no correctness blocker and no plan drift.
 
-Audit must attack:
+Audit coverage included:
 - inventory reads accidentally writing durable state,
 - projection/order divergence from single-object getters,
 - frontend inventory cache becoming effective truth,
@@ -554,4 +554,16 @@ Audit must attack:
 - accidental Agent-management/planner scope expansion,
 - stale OpenAPI/generated-client contracts.
 
-Do not accept Checkpoint I until executable gates and OMP review are green.
+Independent executable evidence:
+- targeted inventory/API/CLI/codegen checks: **6 passed**,
+- full Python suite: **138 passed**,
+- Ruff: clean,
+- Vite production build: passed,
+- diff check: clean.
+
+Live browse-first browser evidence is recorded in
+`audits/INVENTORY_BROWSE_SMOKE.md`.
+Independent audit evidence is recorded in `audits/CHECKPOINT_I_STATUS.md`.
+
+The V1.4 operator-inventory slice is accepted and complete at its stated
+boundary.
