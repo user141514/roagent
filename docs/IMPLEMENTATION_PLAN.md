@@ -529,7 +529,7 @@ Acceptance:
 - OpenAPI snapshot and generated TypeScript schema remain fresh,
 - no write path is added by the inventory layer.
 
-### Task 12.3 — Mission Control browse-first object selection
+### Task 12.3 — Mission Control browse-first object selection ✅
 
 Replace normal opaque-id lookup as the primary Goal/Task/Artifact/Channel flow.
 

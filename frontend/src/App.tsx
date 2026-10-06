@@ -4,6 +4,7 @@ import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { createRuntimeClient } from "./runtime-client/client";
 import type { components } from "./runtime-client/schema";
 
+type AgentView = components["schemas"]["AgentView"];
 type GoalView = components["schemas"]["GoalView"];
 type ArtifactView = components["schemas"]["ArtifactView"];
 type TaskView = components["schemas"]["TaskView"];
@@ -38,6 +39,12 @@ export function App() {
   const client = useMemo(() => createRuntimeClient(window.location.origin), []);
   const [health, setHealth] = useState<unknown>({ status: "loading" });
   const [activeView, setActiveView] = useState<WorkspaceKey>("overview");
+  const [agents, setAgents] = useState<AgentView[]>([]);
+  const [goals, setGoals] = useState<GoalView[]>([]);
+  const [tasks, setTasks] = useState<TaskView[]>([]);
+  const [artifacts, setArtifacts] = useState<ArtifactView[]>([]);
+  const [topics, setTopics] = useState<TopicView[]>([]);
+  const [inventoryError, setInventoryError] = useState("");
 
   const [goalTitle, setGoalTitle] = useState("Ship reliable local agent runtime");
   const [goalAcceptanceCriteria, setGoalAcceptanceCriteria] = useState(
@@ -110,8 +117,47 @@ export function App() {
     })();
   }, [client]);
 
+  useEffect(() => {
+    void refreshInventories();
+  }, [client]);
+
+  async function refreshInventories() {
+    setInventoryError("");
+    const [agentsResponse, goalsResponse, tasksResponse, artifactsResponse, topicsResponse] =
+      await Promise.all([
+        client.GET("/agents"),
+        client.GET("/goals"),
+        client.GET("/tasks"),
+        client.GET("/artifacts"),
+        client.GET("/topics"),
+      ]);
+
+    const error =
+      agentsResponse.error ??
+      goalsResponse.error ??
+      tasksResponse.error ??
+      artifactsResponse.error ??
+      topicsResponse.error;
+
+    if (error) {
+      setInventoryError(errorText(error));
+      return;
+    }
+
+    setAgents(agentsResponse.data ?? []);
+    setGoals(goalsResponse.data ?? []);
+    setTasks(tasksResponse.data ?? []);
+    setArtifacts(artifactsResponse.data ?? []);
+    setTopics(topicsResponse.data ?? []);
+  }
+
+  function agentName(agentId: string) {
+    return agents.find((item) => item.agent_id === agentId)?.name ?? agentId;
+  }
+
   async function loadGoal(id: string) {
     setGoalError("");
+    setGoalId(id);
 
     const [goalResponse, tasksResponse] = await Promise.all([
       client.GET("/goals/{goal_id}", {
@@ -160,8 +206,7 @@ export function App() {
     setGoalMutation(data ?? null);
     const createdId = data?.result.goal_id;
     if (typeof createdId === "string") {
-      setGoalId(createdId);
-      await loadGoal(createdId);
+      await Promise.all([loadGoal(createdId), refreshInventories()]);
     }
   }
 
@@ -175,16 +220,10 @@ export function App() {
     await loadGoal(id);
   }
 
-  async function lookupTask(event: FormEvent) {
-    event.preventDefault();
+  async function loadTask(id: string) {
     setTaskError("");
     setTask(null);
-
-    const id = taskId.trim();
-    if (!id) {
-      setTaskError("Enter a task id.");
-      return;
-    }
+    setTaskId(id);
 
     const { data, error } = await client.GET("/tasks/{task_id}", {
       params: { path: { task_id: id } },
@@ -196,6 +235,16 @@ export function App() {
     setTask(data ?? null);
     setReconcileReason("");
     setReconcileConfirmed(false);
+  }
+
+  async function lookupTask(event: FormEvent) {
+    event.preventDefault();
+    const id = taskId.trim();
+    if (!id) {
+      setTaskError("Enter a task id.");
+      return;
+    }
+    await loadTask(id);
   }
 
   async function runTask() {
@@ -215,6 +264,7 @@ export function App() {
     }
     setTask(data ?? null);
     setTaskActionMessage("Run request completed.");
+    await refreshInventories();
   }
 
   async function cancelTask() {
@@ -234,6 +284,7 @@ export function App() {
     }
     setTask(data ?? null);
     setTaskActionMessage("Cancel request completed.");
+    await refreshInventories();
   }
 
   async function reconcileTask(event: FormEvent) {
@@ -295,6 +346,7 @@ export function App() {
     setReconcileReason("");
     setReconcileConfirmed(false);
     setTaskActionMessage("Reconciliation completed and authoritative task state refreshed.");
+    await refreshInventories();
   }
 
   async function loadTaskArtifacts(id: string) {
@@ -348,19 +400,13 @@ export function App() {
       } else {
         setArtifact(shown.data ?? null);
       }
-      await loadTaskArtifacts(taskId);
+      await Promise.all([loadTaskArtifacts(taskId), refreshInventories()]);
     }
   }
 
-  async function inspectArtifact(event: FormEvent) {
-    event.preventDefault();
+  async function loadArtifact(id: string) {
     setArtifactError("");
-
-    const id = artifactId.trim();
-    if (!id) {
-      setArtifactError("Enter an artifact id.");
-      return;
-    }
+    setArtifactId(id);
 
     const { data, error } = await client.GET("/artifacts/{artifact_id}", {
       params: { path: { artifact_id: id } },
@@ -371,6 +417,18 @@ export function App() {
       return;
     }
     setArtifact(data ?? null);
+  }
+
+  async function inspectArtifact(event: FormEvent) {
+    event.preventDefault();
+
+    const id = artifactId.trim();
+    if (!id) {
+      setArtifactError("Enter an artifact id.");
+      return;
+    }
+
+    await loadArtifact(id);
   }
 
   async function inspectTaskArtifacts(event: FormEvent) {
@@ -405,6 +463,7 @@ export function App() {
 
   async function loadTopic(id: string) {
     setTopicError("");
+    setTopicId(id);
 
     const [topicResponse, subscriptionsResponse, retainedResponse, deadlineResponse] =
       await Promise.all([
@@ -469,8 +528,7 @@ export function App() {
     setTopicMutation(data ?? null);
     const createdId = data?.result.topic_id;
     if (typeof createdId === "string") {
-      setTopicId(createdId);
-      await loadTopic(createdId);
+      await Promise.all([loadTopic(createdId), refreshInventories()]);
     }
   }
 
@@ -663,6 +721,7 @@ export function App() {
       }
       onViewChange={setActiveView}
     >
+      {inventoryError ? <div className="error-banner">{inventoryError}</div> : null}
       {activeView === "overview" ? (
         <div className="workspace-stack">
           <div className="workspace-hero">
@@ -802,22 +861,47 @@ export function App() {
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Lookup</span>
-                  <h3>Open existing Goal</h3>
+                  <span className="surface-eyebrow">Browse</span>
+                  <h3>Existing Goals</h3>
                 </div>
+                <span className="count-badge">{goals.length}</span>
               </div>
-              <form className="inline-form" onSubmit={inspectGoal}>
-                <input
-                  aria-label="Goal id"
-                  value={goalId}
-                  onChange={(event) => setGoalId(event.target.value)}
-                  placeholder="goal_..."
-                />
-                <button type="submit">Open</button>
-              </form>
-              <p className="surface-help">
-                Raw IDs stay secondary; once loaded, the Goal reads like a product object.
-              </p>
+              {goals.length ? (
+                <div className="inventory-list">
+                  {goals.map((item) => (
+                    <button
+                      className={
+                        goal?.goal_id === item.goal_id
+                          ? "inventory-row selected"
+                          : "inventory-row"
+                      }
+                      key={item.goal_id}
+                      onClick={() => void loadGoal(item.goal_id)}
+                      type="button"
+                    >
+                      <span className="inventory-row-main">
+                        <strong>{item.title}</strong>
+                        <small>{item.acceptance_criteria}</small>
+                      </span>
+                      <span className="inventory-arrow">→</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="surface-help">No Goals have been created yet.</p>
+              )}
+              <details className="advanced-lookup">
+                <summary>Advanced: open by Goal id</summary>
+                <form className="inline-form" onSubmit={inspectGoal}>
+                  <input
+                    aria-label="Goal id"
+                    value={goalId}
+                    onChange={(event) => setGoalId(event.target.value)}
+                    placeholder="goal_..."
+                  />
+                  <button type="submit">Open</button>
+                </form>
+              </details>
             </article>
           </div>
 
@@ -884,19 +968,55 @@ export function App() {
             </div>
           </div>
 
-          <article className="surface-card compact-card">
-            <form className="lookup-bar" onSubmit={lookupTask}>
+          <article className="surface-card">
+            <div className="surface-card-header">
               <div>
-                <span className="surface-eyebrow">Task lookup</span>
+                <span className="surface-eyebrow">Browse</span>
+                <h3>Runtime Tasks</h3>
+              </div>
+              <span className="count-badge">{tasks.length}</span>
+            </div>
+            {tasks.length ? (
+              <div className="inventory-list">
+                {tasks.map((item) => (
+                  <button
+                    className={
+                      task?.task_id === item.task_id
+                        ? "inventory-row selected"
+                        : "inventory-row"
+                    }
+                    key={item.task_id}
+                    onClick={() => void loadTask(item.task_id)}
+                    type="button"
+                  >
+                    <span className="inventory-row-main">
+                      <strong>{item.title}</strong>
+                      <small>
+                        {agentName(item.agent_id)}
+                        {item.goal_id ? " · Goal-bound" : " · Unbound"}
+                      </small>
+                    </span>
+                    <span className={`status-pill state-${item.state}`}>
+                      {item.state}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="surface-help">No Tasks exist in this Runtime yet.</p>
+            )}
+            <details className="advanced-lookup">
+              <summary>Advanced: open by Task id</summary>
+              <form className="inline-form" onSubmit={lookupTask}>
                 <input
                   aria-label="Task id"
                   value={taskId}
                   onChange={(event) => setTaskId(event.target.value)}
                   placeholder="task_..."
                 />
-              </div>
-              <button type="submit">Inspect Task</button>
-            </form>
+                <button type="submit">Open</button>
+              </form>
+            </details>
           </article>
 
           {taskError ? <div className="error-banner">{taskError}</div> : null}
@@ -974,6 +1094,7 @@ export function App() {
               <div className="workspace-grid three-up task-facts">
                 <div className="fact-card">
                   <span>Agent</span>
+                  <strong>{agentName(task.agent_id)}</strong>
                   <code>{task.agent_id}</code>
                 </div>
                 <div className="fact-card">
@@ -1019,13 +1140,19 @@ export function App() {
               </div>
               <form className="stacked-form" onSubmit={createArtifact}>
                 <label>
-                  <span>Task id</span>
-                  <input
+                  <span>Owning Task</span>
+                  <select
                     aria-label="Artifact task id"
                     value={artifactTaskId}
                     onChange={(event) => setArtifactTaskId(event.target.value)}
-                    placeholder="task_..."
-                  />
+                  >
+                    <option value="">Select a Task…</option>
+                    {tasks.map((item) => (
+                      <option key={item.task_id} value={item.task_id}>
+                        {item.title} · {item.state}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <div className="form-row">
                   <label>
@@ -1063,36 +1190,67 @@ export function App() {
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Lookup</span>
-                  <h3>Inspect references</h3>
+                  <span className="surface-eyebrow">Browse</span>
+                  <h3>Artifact references</h3>
                 </div>
+                <span className="count-badge">{artifacts.length}</span>
               </div>
-              <form className="stacked-form" onSubmit={inspectArtifact}>
+              {artifacts.length ? (
+                <div className="inventory-list">
+                  {artifacts.map((item) => (
+                    <button
+                      className={
+                        artifact?.artifact_id === item.artifact_id
+                          ? "inventory-row selected"
+                          : "inventory-row"
+                      }
+                      key={item.artifact_id}
+                      onClick={() => void loadArtifact(item.artifact_id)}
+                      type="button"
+                    >
+                      <span className="inventory-row-main">
+                        <strong>{item.name}</strong>
+                        <small>{item.locator}</small>
+                      </span>
+                      <span className="status-pill neutral">{item.kind}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="surface-help">No Artifact references exist yet.</p>
+              )}
+              <form className="stacked-form separated-form" onSubmit={inspectTaskArtifacts}>
                 <label>
-                  <span>Artifact id</span>
+                  <span>Show outputs from Task</span>
+                  <select
+                    aria-label="Artifact task lookup"
+                    value={artifactTaskId}
+                    onChange={(event) => setArtifactTaskId(event.target.value)}
+                  >
+                    <option value="">Select a Task…</option>
+                    {tasks.map((item) => (
+                      <option key={item.task_id} value={item.task_id}>
+                        {item.title} · {item.state}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="button-secondary" type="submit">
+                  Load Task Artifacts
+                </button>
+              </form>
+              <details className="advanced-lookup">
+                <summary>Advanced: open by Artifact id</summary>
+                <form className="inline-form" onSubmit={inspectArtifact}>
                   <input
                     aria-label="Artifact id"
                     value={artifactId}
                     onChange={(event) => setArtifactId(event.target.value)}
                     placeholder="artifact_..."
                   />
-                </label>
-                <button type="submit">Open Artifact</button>
-              </form>
-              <form className="stacked-form separated-form" onSubmit={inspectTaskArtifacts}>
-                <label>
-                  <span>Task Artifact projection</span>
-                  <input
-                    aria-label="Artifact task lookup"
-                    value={artifactTaskId}
-                    onChange={(event) => setArtifactTaskId(event.target.value)}
-                    placeholder="task_..."
-                  />
-                </label>
-                <button className="button-secondary" type="submit">
-                  Load Task Artifacts
-                </button>
-              </form>
+                  <button type="submit">Open</button>
+                </form>
+              </details>
             </article>
           </div>
 
@@ -1242,30 +1400,67 @@ export function App() {
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Existing Topic</span>
-                  <h3>Open Channel</h3>
+                  <span className="surface-eyebrow">Browse</span>
+                  <h3>Existing Channels</h3>
                 </div>
+                <span className="count-badge">{topics.length}</span>
               </div>
-              <form className="inline-form" onSubmit={inspectTopic}>
-                <input
-                  aria-label="Topic id"
-                  value={topicId}
-                  onChange={(event) => setTopicId(event.target.value)}
-                  placeholder="topic_..."
-                />
-                <button type="submit">Open</button>
-              </form>
+              {topics.length ? (
+                <div className="inventory-list">
+                  {topics.map((item) => (
+                    <button
+                      className={
+                        topic?.topic_id === item.topic_id
+                          ? "inventory-row selected"
+                          : "inventory-row"
+                      }
+                      key={item.topic_id}
+                      onClick={() => void loadTopic(item.topic_id)}
+                      type="button"
+                    >
+                      <span className="inventory-row-main">
+                        <strong>{item.name}</strong>
+                        <small>{item.payload_schema}</small>
+                      </span>
+                      <span className="status-pill neutral">
+                        {item.policy.reliability}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="surface-help">No Channels exist yet.</p>
+              )}
+
+              <details className="advanced-lookup">
+                <summary>Advanced: open by Topic id</summary>
+                <form className="inline-form" onSubmit={inspectTopic}>
+                  <input
+                    aria-label="Topic id"
+                    value={topicId}
+                    onChange={(event) => setTopicId(event.target.value)}
+                    placeholder="topic_..."
+                  />
+                  <button type="submit">Open</button>
+                </form>
+              </details>
 
               <div className="split-actions">
                 <form className="stacked-form" onSubmit={subscribeTopic}>
                   <label>
                     <span>Subscriber Agent</span>
-                    <input
+                    <select
                       aria-label="Subscriber agent id"
                       value={subscriberAgentId}
                       onChange={(event) => setSubscriberAgentId(event.target.value)}
-                      placeholder="agent_..."
-                    />
+                    >
+                      <option value="">Select an Agent…</option>
+                      {agents.map((item) => (
+                        <option key={item.agent_id} value={item.agent_id}>
+                          {item.name} · {item.state}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <button className="button-secondary" type="submit">
                     Subscribe
