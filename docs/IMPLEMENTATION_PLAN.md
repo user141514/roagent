@@ -879,3 +879,70 @@ Audit must attack:
 Checkpoint M is accepted only after static gates, real browser evidence and
 an independent read-only OMP review are green. That acceptance is now recorded
 in `audits/CHECKPOINT_M_STATUS.md`: **PASS / ON_PLAN**, no blockers.
+
+## Phase 17 — Windows one-click launcher
+
+Authority: `docs/WINDOWS_LAUNCHER_V1_SPEC.md`.
+
+This slice gives the local-first Mission Control a real Windows desktop entry
+point without introducing Electron or another Runtime/Watchdog authority.
+
+### Task 17.1 — Same-origin built Mission Control serving
+
+Extend the existing FastAPI adapter so `roagent serve` can optionally mount a
+pre-built `frontend/dist` after all API routes.
+
+Acceptance:
+- `/health` and all existing API routes retain precedence and behavior,
+- `/` serves the built Mission Control only when explicitly configured,
+- OpenAPI/generated-client contracts remain unchanged,
+- Runtime Core imports no frontend or launcher concerns.
+
+### Task 17.2 — Idempotent background launcher
+
+Add a Windows launcher that serializes startup, observes live Runtime health,
+reuses a healthy Runtime, and starts one hidden Runtime only when unreachable.
+
+Acceptance:
+- no persisted PID/running boolean becomes product authority,
+- foreign/unhealthy port occupancy fails closed without killing anything,
+- readiness is reread after start before the browser opens,
+- repeated/concurrent launcher invocation creates no duplicate Runtime,
+- fatal failures are visible despite `pythonw.exe` execution.
+
+### Task 17.3 — Watchdog-aware desktop shortcut
+
+Reuse the existing Watchdog health endpoint and silent launcher, observe Sidecar
+and browser-relay dependencies, and install an actual Desktop `RoAgent.lnk`.
+
+Acceptance:
+- healthy Watchdog is reused rather than relaunched,
+- unavailable Watchdog is recovered only through its existing supported silent
+  launcher,
+- Watchdog/Sidecar/relay degradation warns but does not block Mission Control,
+- shortcut uses `pythonw.exe`, leaves no persistent console, and is idempotently
+  replaceable,
+- repeated shortcut clicks do not create duplicate local service processes,
+- Electron remains out of scope.
+
+### Task 17.4 — Live Windows launcher acceptance
+
+Run the real launcher and shortcut on pc2.
+
+Acceptance:
+- built Mission Control loads from the Runtime origin,
+- Runtime `/health` is ready and schema-compatible,
+- second launch reuses the same Runtime process,
+- Watchdog process count does not increase on repeat launch,
+- browser open happens after readiness,
+- failure/warning paths have visible user-facing status,
+- static/full-suite gates remain green.
+
+### Checkpoint N — launcher ownership and idempotency audit
+
+Run an independent read-only OMP audit attacking duplicate process creation,
+foreign-port handling, hidden second truth sources, Watchdog ownership drift,
+console-window regressions, shortcut reproducibility, and Electron scope drift.
+
+Do not accept Checkpoint N until tests, live Windows evidence and OMP review are
+green.
