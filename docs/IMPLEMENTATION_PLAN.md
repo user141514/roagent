@@ -225,8 +225,8 @@ FastAPI now owns one process-local Supervisor plus one Codex adapter for the dae
 ### Task 8.2 — Regenerate typed runtime client ✅
 The OpenAPI snapshot and generated TypeScript schema now include the Supervisor-owned `/tasks/{task_id}/run` and `/tasks/{task_id}/cancel` routes. SHA-256 freshness checks, strict TypeScript typecheck and the full Python suite are green.
 
-### Task 8.3 — Runtime Inspector Run / Cancel controls
-For an already-created Task, add minimal Run and Cancel controls beside the authoritative Task projection. The UI must refresh the Task from the API after mutations and must not maintain its own execution state machine.
+### Task 8.3 — Runtime Inspector Run / Cancel controls ✅
+The existing Task inspector now exposes Run and Cancel buttons backed only by the generated Supervisor routes. Each operation replaces the displayed state with the returned authoritative TaskView; the browser owns no execution state machine. Cancel remains available while a Run request is in flight, and provider/runtime legality is enforced by the backend. Strict TypeScript typecheck, production build, Python tests and ruff are green.
 
 ### Task 8.4 — Bounded real operator-path smoke
 Use a disposable worktree and the production daemon/operator route to run one bounded real Codex Task end-to-end, verify authoritative Task/resource/lease/result state, and verify restart reconstruction. Keep distributed transport, workflow/session abstractions and additional providers deferred.

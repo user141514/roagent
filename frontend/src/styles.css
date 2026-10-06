@@ -127,6 +127,12 @@ pre {
   margin-top: 16px;
 }
 
+.task-actions {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
 .plain-list {
   display: grid;
   gap: 8px;

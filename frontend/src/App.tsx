@@ -38,6 +38,7 @@ export function App() {
   const [taskId, setTaskId] = useState("");
   const [task, setTask] = useState<TaskView | null>(null);
   const [taskError, setTaskError] = useState("");
+  const [taskActionMessage, setTaskActionMessage] = useState("");
 
   const [aggregateId, setAggregateId] = useState("");
   const [events, setEvents] = useState<EventView[]>([]);
@@ -100,6 +101,44 @@ export function App() {
       return;
     }
     setTask(data ?? null);
+  }
+
+  async function runTask() {
+    if (!task) {
+      return;
+    }
+    setTaskError("");
+    setTaskActionMessage("Run request in progress. Cancel remains available.");
+
+    const { data, error } = await client.POST("/tasks/{task_id}/run", {
+      params: { path: { task_id: task.task_id } },
+    });
+    if (error) {
+      setTaskError(errorText(error));
+      setTaskActionMessage("");
+      return;
+    }
+    setTask(data ?? null);
+    setTaskActionMessage("Run request completed.");
+  }
+
+  async function cancelTask() {
+    if (!task) {
+      return;
+    }
+    setTaskError("");
+    setTaskActionMessage("Cancel request in progress.");
+
+    const { data, error } = await client.POST("/tasks/{task_id}/cancel", {
+      params: { path: { task_id: task.task_id } },
+    });
+    if (error) {
+      setTaskError(errorText(error));
+      setTaskActionMessage("");
+      return;
+    }
+    setTask(data ?? null);
+    setTaskActionMessage("Cancel request completed.");
   }
 
   async function loadEvents(event: FormEvent) {
@@ -345,7 +384,24 @@ export function App() {
           <button type="submit">Inspect task</button>
         </form>
         {taskError ? <p className="error">{taskError}</p> : null}
-        {task ? <JsonBlock value={task} /> : null}
+        {taskActionMessage ? <p className="hint">{taskActionMessage}</p> : null}
+        {task ? (
+          <>
+            <div className="task-actions">
+              <button type="button" onClick={() => void runTask()}>
+                Run task
+              </button>
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => void cancelTask()}
+              >
+                Cancel task
+              </button>
+            </div>
+            <JsonBlock value={task} />
+          </>
+        ) : null}
       </section>
 
       <section>
