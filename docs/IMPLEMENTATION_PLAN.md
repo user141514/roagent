@@ -567,3 +567,60 @@ Independent audit evidence is recorded in `audits/CHECKPOINT_I_STATUS.md`.
 
 The V1.4 operator-inventory slice is accepted and complete at its stated
 boundary.
+
+## Phase 13 — V1.5 proven pre-dispatch execution failure
+
+Authority: `docs/RUNTIME_V1_5_PREDISPATCH_FAILURE_SPEC.md`.
+
+This slice fixes the first execution-correctness gap exposed by preparing the
+Mission Control Task-creation flow: an adapter-proven local preflight rejection
+must not leave a Task falsely `running`.
+
+### Task 13.1 — Adapter rejection contract + Runtime evidence
+
+Add provider-independent `AdapterStartRejected` and incarnation-bound observed
+`adapter.start_rejected` evidence.
+
+Acceptance:
+- signal means no external effect was dispatched,
+- evidence is observed / agent-adapter / current incarnation,
+- malformed/reported/wrong-incarnation evidence is inadmissible,
+- existing adapter.lost evidence remains unchanged.
+
+### Task 13.2 — Supervisor deterministic pre-dispatch failure closure
+
+Catch only `AdapterStartRejected` during run execution.
+
+Acceptance:
+- record start-rejected evidence,
+- Runtime Core transitions running -> failed,
+- active claims and leases release atomically,
+- the original rejection is still surfaced to the caller,
+- restart reconstructs failed state,
+- TimeoutError/unknown behavior remains unchanged and ownership-preserving.
+
+### Task 13.3 — Codex preflight mapping
+
+Map only proven before-spawn Codex validation failures.
+
+Acceptance:
+- invalid task/worktree identity rejects before spawn,
+- unsupported resource kind rejects before spawn,
+- missing/non-directory worktree rejects before spawn,
+- duplicate process identity remains conservative and is not classified as
+  pre-dispatch rejection,
+- timeout/non-zero exit behavior is unchanged.
+
+### Checkpoint J — V1.5 execution-failure audit
+
+Run an independent read-only OMP audit.
+
+Audit must attack:
+- false conversion of UNKNOWN into deterministic failure,
+- adapter text directly mutating Task state,
+- stale/wrong-incarnation failure evidence,
+- resource/lease release atomicity,
+- timeout regression or accidental retry,
+- provider-specific exception leakage into Runtime Core.
+
+Do not accept Checkpoint J until executable gates and OMP review are green.
