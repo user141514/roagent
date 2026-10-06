@@ -508,7 +508,7 @@ Authority: `docs/RUNTIME_V1_4_INVENTORY_SPEC.md`.
 This slice removes opaque-id memorization from normal Mission Control browsing
 without adding a new state owner or orchestration policy.
 
-### Task 12.1 — Runtime Core inventory projections
+### Task 12.1 — Runtime Core inventory projections ✅
 
 Add deterministic read-only inventories for Agents, Tasks, Artifacts and Topics.
 

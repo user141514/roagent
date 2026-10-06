@@ -319,6 +319,12 @@ class RuntimeCore:
             created_at=row["created_at"],
         )
 
+    def list_artifacts(self) -> list[Artifact]:
+        rows = self.__store.fetchall(
+            "SELECT artifact_id FROM artifacts ORDER BY created_at, artifact_id"
+        )
+        return [self.get_artifact(row["artifact_id"]) for row in rows]
+
     def list_task_artifacts(self, task_id: str) -> list[Artifact]:
         self.get_task(task_id)
         rows = self.__store.fetchall(
@@ -360,6 +366,12 @@ class RuntimeCore:
             payload=payload,
             effect=effect,
         )
+
+    def list_agents(self) -> list[ManagedAgent]:
+        rows = self.__store.fetchall(
+            "SELECT agent_id FROM agents ORDER BY created_at, agent_id"
+        )
+        return [self.get_agent(row["agent_id"]) for row in rows]
 
     def configure_agent(self, *, command_id: str, agent_id: str) -> CommandReceipt:
         return self._transition_agent(
@@ -425,6 +437,12 @@ class RuntimeCore:
     # ------------------------------------------------------------------
     # Topic / Channel identity and declared subscriptions
     # ------------------------------------------------------------------
+
+    def list_topics(self) -> list[Topic]:
+        rows = self.__store.fetchall(
+            "SELECT topic_id FROM topics ORDER BY created_at, topic_id"
+        )
+        return [self.get_topic(row["topic_id"]) for row in rows]
 
     def create_topic(
         self,
@@ -1882,6 +1900,12 @@ class RuntimeCore:
             updated_at=row["updated_at"],
             goal_id=row["goal_id"],
         )
+
+    def list_tasks(self) -> list[ActionTask]:
+        rows = self.__store.fetchall(
+            "SELECT task_id FROM tasks ORDER BY created_at, task_id"
+        )
+        return [self.get_task(row["task_id"]) for row in rows]
 
     def list_task_feedback(self, task_id: str) -> list[TaskFeedback]:
         rows = self.__store.fetchall(
