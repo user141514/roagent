@@ -319,6 +319,15 @@ class RuntimeCore:
             created_at=row["created_at"],
         )
 
+    def list_task_artifacts(self, task_id: str) -> list[Artifact]:
+        self.get_task(task_id)
+        rows = self.__store.fetchall(
+            "SELECT artifact_id FROM artifacts "
+            "WHERE task_id = ? ORDER BY created_at, artifact_id",
+            (task_id,),
+        )
+        return [self.get_artifact(row["artifact_id"]) for row in rows]
+
     # ------------------------------------------------------------------
     # ManagedAgent lifecycle
     # ------------------------------------------------------------------

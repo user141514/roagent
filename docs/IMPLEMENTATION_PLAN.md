@@ -409,7 +409,7 @@ Acceptance:
 - Artifact create/get are command/event backed and restart safe,
 - name/kind/locator are trimmed and non-empty.
 
-### Task 11.2 — Task→Artifact projection + lifecycle isolation
+### Task 11.2 — Task→Artifact projection + lifecycle isolation ✅
 
 Add Task→Artifact projection and explicitly prove Artifact state does not become
 execution or evidence state.
