@@ -269,7 +269,78 @@ def test_fastapi_supervisor_cancel_route_commits_cancelled_state(tmp_path):
         assert shown.json()["state"] == "cancelled"
 
 
-def test_openapi_has_supervisor_execution_routes_but_no_direct_terminal_evidence_routes(
+def test_fastapi_reconcile_route_delegates_to_runtime_core_and_rejects_stale_incarnation(
+    tmp_path,
+):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = runtime.create_agent(command_id="reconcile-agent", name="worker").result[
+            "agent_id"
+        ]
+        runtime.configure_agent(command_id="reconcile-configure", agent_id=agent_id)
+        runtime.activate_agent(command_id="reconcile-activate", agent_id=agent_id)
+        task_id = runtime.create_task(
+            command_id="reconcile-task",
+            agent_id=agent_id,
+            title="stranded",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="reconcile-resource",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="reconcile-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(command_id="reconcile-start", task_id=task_id)
+        incarnation_id = runtime.get_task(task_id).incarnation_id
+
+    app = create_app(db_path)
+    with TestClient(app) as client:
+        stale = client.post(
+            f"/tasks/{task_id}/reconcile",
+            json={
+                "incarnation_id": "inc_stale",
+                "external_effect_quiescent": True,
+                "reason": "stale operator view",
+            },
+        )
+        assert stale.status_code == 409
+        assert stale.json()["detail"]["code"] == "EvidenceError"
+
+        rejected = client.post(
+            f"/tasks/{task_id}/reconcile",
+            json={
+                "incarnation_id": incarnation_id,
+                "external_effect_quiescent": False,
+                "reason": "not safe",
+            },
+        )
+        assert rejected.status_code == 422
+
+        reconciled = client.post(
+            f"/tasks/{task_id}/reconcile",
+            json={
+                "command_id": "api-reconcile",
+                "incarnation_id": incarnation_id,
+                "external_effect_quiescent": True,
+                "reason": "  provider identity lost; external process verified stopped  ",
+            },
+        )
+        assert reconciled.status_code == 200
+        assert reconciled.json()["task_id"] == task_id
+        assert reconciled.json()["state"] == "failed"
+
+        shown = client.get(f"/tasks/{task_id}")
+        assert shown.json()["state"] == "failed"
+
+
+def test_openapi_has_execution_and_reconciliation_routes_but_no_direct_terminal_routes(
     tmp_path,
 ):
     app = create_app(tmp_path / "runtime.sqlite3")
@@ -277,6 +348,12 @@ def test_openapi_has_supervisor_execution_routes_but_no_direct_terminal_evidence
 
     assert "/tasks/{task_id}/run" in paths
     assert "/tasks/{task_id}/cancel" in paths
+    assert "/tasks/{task_id}/reconcile" in paths
+
+    reconcile_schema = paths["/tasks/{task_id}/reconcile"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    assert "$ref" in reconcile_schema
 
     forbidden_fragments = (
         "/start",

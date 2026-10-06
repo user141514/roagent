@@ -380,6 +380,43 @@
         "title": "TaskCreateRequest",
         "type": "object"
       },
+      "TaskReconcileRequest": {
+        "properties": {
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id"
+          },
+          "external_effect_quiescent": {
+            "const": true,
+            "title": "External Effect Quiescent",
+            "type": "boolean"
+          },
+          "incarnation_id": {
+            "minLength": 1,
+            "title": "Incarnation Id",
+            "type": "string"
+          },
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "incarnation_id",
+          "external_effect_quiescent",
+          "reason"
+        ],
+        "title": "TaskReconcileRequest",
+        "type": "object"
+      },
       "TaskView": {
         "properties": {
           "agent_id": {
@@ -1339,6 +1376,55 @@
           }
         },
         "summary": "Cancel Task"
+      }
+    },
+    "/tasks/{task_id}/reconcile": {
+      "post": {
+        "operationId": "reconcile_task_tasks__task_id__reconcile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskReconcileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reconcile Task"
       }
     },
     "/tasks/{task_id}/run": {

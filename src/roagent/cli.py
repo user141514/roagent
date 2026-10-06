@@ -82,6 +82,17 @@ def build_parser() -> argparse.ArgumentParser:
     show_task = task_sub.add_parser("show")
     show_task.add_argument("--task-id", required=True)
 
+    reconcile_task = task_sub.add_parser("reconcile")
+    reconcile_task.add_argument("--task-id", required=True)
+    reconcile_task.add_argument("--incarnation-id", required=True)
+    reconcile_task.add_argument(
+        "--confirm-external-quiescent",
+        action="store_true",
+        required=True,
+    )
+    reconcile_task.add_argument("--reason", required=True)
+    reconcile_task.add_argument("--command-id")
+
     resource = sub.add_parser("resource")
     resource_sub = resource.add_subparsers(dest="action", required=True)
 
@@ -215,6 +226,14 @@ def main(argv: list[str] | None = None) -> int:
                     command_id=_command_id(args.command_id),
                     agent_id=args.agent_id,
                     title=args.title,
+                )
+            elif args.action == "reconcile":
+                result = runtime.reconcile_stranded_task(
+                    command_id=_command_id(args.command_id),
+                    task_id=args.task_id,
+                    incarnation_id=args.incarnation_id,
+                    external_effect_quiescent=args.confirm_external_quiescent,
+                    reason=args.reason,
                 )
             else:
                 result = runtime.get_task(args.task_id)

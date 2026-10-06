@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .runtime_core.errors import (
     AgentNotFoundError,
@@ -55,6 +55,12 @@ class AgentCreateRequest(CommandRequest):
 class TaskCreateRequest(CommandRequest):
     agent_id: str
     title: str
+
+
+class TaskReconcileRequest(CommandRequest):
+    incarnation_id: Annotated[str, StringConstraints(min_length=1)]
+    external_effect_quiescent: Literal[True]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class ResourceCreateRequest(CommandRequest):
@@ -363,6 +369,22 @@ def create_app(
         supervisor: Supervisor = request.app.state.supervisor
         await supervisor.cancel_task(task_id)
         return _task(_runtime(request).get_task(task_id))
+
+    @app.post("/tasks/{task_id}/reconcile", response_model=TaskView)
+    async def reconcile_task(
+        task_id: str,
+        body: TaskReconcileRequest,
+        request: Request,
+    ) -> TaskView:
+        runtime = _runtime(request)
+        runtime.reconcile_stranded_task(
+            command_id=_command_id(body.command_id),
+            task_id=task_id,
+            incarnation_id=body.incarnation_id,
+            external_effect_quiescent=body.external_effect_quiescent,
+            reason=body.reason,
+        )
+        return _task(runtime.get_task(task_id))
 
     @app.post("/topics", response_model=CommandReceiptView)
     async def create_topic(

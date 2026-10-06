@@ -267,7 +267,7 @@ Acceptance:
 - command replay is idempotent,
 - restart reconstructs the terminal state.
 
-### Task 9.2 — CLI + FastAPI reconciliation surfaces
+### Task 9.2 — CLI + FastAPI reconciliation surfaces ✅
 
 Expose only the Runtime Core command through thin adapters. Keep generic
 `start/succeed/fail/cancel-confirm` routes absent.

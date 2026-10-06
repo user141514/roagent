@@ -262,6 +262,80 @@ def test_cli_topic_operator_flow_is_runtime_core_backed(tmp_path, capsys):
     assert removed["result"]["removed"] is True
 
 
+def test_cli_reconcile_requires_explicit_quiescence_confirmation_and_uses_runtime_core(
+    tmp_path,
+    capsys,
+):
+    db = str(tmp_path / "runtime.sqlite3")
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db) as runtime:
+        agent_id = runtime.create_agent(command_id="reconcile-agent", name="worker").result[
+            "agent_id"
+        ]
+        runtime.configure_agent(command_id="reconcile-configure", agent_id=agent_id)
+        runtime.activate_agent(command_id="reconcile-activate", agent_id=agent_id)
+        task_id = runtime.create_task(
+            command_id="reconcile-task",
+            agent_id=agent_id,
+            title="stranded",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="reconcile-resource",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="reconcile-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(command_id="reconcile-start", task_id=task_id)
+        incarnation_id = runtime.get_task(task_id).incarnation_id
+
+    try:
+        main([
+            "--db",
+            db,
+            "task",
+            "reconcile",
+            "--task-id",
+            task_id,
+            "--incarnation-id",
+            incarnation_id,
+            "--reason",
+            "verified stopped",
+        ])
+    except SystemExit as error:
+        assert error.code != 0
+    else:
+        raise AssertionError(
+            "reconcile unexpectedly accepted without explicit quiescence confirmation"
+        )
+
+    reconciled = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "reconcile",
+        "--task-id",
+        task_id,
+        "--incarnation-id",
+        incarnation_id,
+        "--confirm-external-quiescent",
+        "--reason",
+        "verified stopped",
+        "--command-id",
+        "cli-reconcile",
+    )
+    assert reconciled["result"]["state"] == "failed"
+
+    with RuntimeCore(db) as runtime:
+        assert runtime.get_task(task_id).state.value == "failed"
+
+
 def test_cli_serve_delegates_to_uvicorn_without_owning_runtime_state(
     tmp_path,
     monkeypatch,
