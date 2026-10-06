@@ -222,6 +222,8 @@ running
 
 A replayed cancellation request while the Task is still `cancelling` is UNKNOWN with respect to the external cancel effect and must not blindly call the adapter again. A reported observation cannot confirm cancellation.
 
+Start and cancel dispatch share the same external-effect fence. Runtime Core persists the accepting command and Task transition before invoking the adapter. If adapter dispatch later times out or loses transport, retrying the same Supervisor operation replays the durable command; while the Task remains non-terminal, Supervisor raises `ExternalEffectUnknownError` instead of invoking the external effect again. ResourceClaims remain held until reconciliation proves a terminal outcome.
+
 Process-loss handling is evidence-gated:
 
 ```text

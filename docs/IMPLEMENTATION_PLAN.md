@@ -110,8 +110,14 @@ Lease expiry is only a liveness fact in this task; Task 3.3 owns the process-los
 ### Task 3.3 — Simulated process loss ✅
 Fake adapter can explicitly disappear. On an expired liveliness lease, Supervisor performs one adapter observation. Only an explicit `lost=True` observation is converted into trusted, incarnation-bound `adapter.lost` evidence; lease expiry alone never fails a Task. Runtime Core accepts `running -> failed` only from that evidence and releases active ResourceClaims plus liveliness leases transactionally. Restart reconstruction preserves the failed terminal state and its evidence.
 
-### Task 3.4 — Unknown external effect
-Prove timeout/uncertain result does not trigger blind duplicate effect.
+### Task 3.4 — Unknown external effect ✅
+Transport timeout after external start/cancel dispatch is treated conservatively as UNKNOWN:
+- the owning Runtime Core command/transition is durable before adapter dispatch,
+- restart/retry replays that same command instead of accepting another execution,
+- Supervisor raises `ExternalEffectUnknownError` and does not invoke the adapter again,
+- active ResourceClaims remain held while the effect is unresolved.
+
+No additional UNKNOWN state machine is introduced; the durable command receipt plus Task state/incarnation are the replay fence.
 
 ## Checkpoint B — Mandatory Orca audit
 
