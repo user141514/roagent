@@ -212,3 +212,21 @@ The FastAPI OpenAPI snapshot and generated `schema.d.ts` now include the audited
 
 ### Task 7.3 — Minimal Mission Control Topic panel ✅
 The existing React/Vite Runtime Inspector now includes a compact Topic/Channel operator panel using only the generated OpenAPI client. It can create/inspect Topics, subscribe/unsubscribe Agents, publish JSON payloads, inspect retained history and deadline status, load pending deliveries and acknowledge them. The browser keeps no authoritative message state; mutations are followed by fresh Runtime API projections. Vite dev/preview proxies only the existing local Runtime API. Strict TypeScript typecheck, production build, Python tests and ruff are all green.
+
+## Phase 8 — Real execution operator path
+
+All V1 kernel primitives and local Topic controls are implemented. The remaining product-level gap is that `Supervisor.run_task/cancel_task` and the real `CodexExecAdapter` are not yet reachable from the supported operator surfaces.
+
+Keep Runtime Core as the only durable authority. FastAPI owns only one process-local Supervisor + Codex adapter for the daemon lifetime so run/cancel requests share the same provider-local process registry.
+
+### Task 8.1 — FastAPI Supervisor run/cancel routes ✅
+FastAPI now owns one process-local Supervisor plus one Codex adapter for the daemon lifespan, while Runtime Core remains the only durable authority. `/tasks/{task_id}/run` and `/tasks/{task_id}/cancel` delegate exclusively to Supervisor and then return a freshly read Task projection. Tests may inject a FakeAgentAdapter, proving the route boundary without bypassing the Supervisor contract. Direct Runtime Core start/succeed/fail/cancel-confirm evidence routes remain absent.
+
+### Task 8.2 — Regenerate typed runtime client
+Regenerate the OpenAPI-derived TypeScript client after the execution routes are added; preserve schema freshness/typecheck gates.
+
+### Task 8.3 — Runtime Inspector Run / Cancel controls
+For an already-created Task, add minimal Run and Cancel controls beside the authoritative Task projection. The UI must refresh the Task from the API after mutations and must not maintain its own execution state machine.
+
+### Task 8.4 — Bounded real operator-path smoke
+Use a disposable worktree and the production daemon/operator route to run one bounded real Codex Task end-to-end, verify authoritative Task/resource/lease/result state, and verify restart reconstruction. Keep distributed transport, workflow/session abstractions and additional providers deferred.

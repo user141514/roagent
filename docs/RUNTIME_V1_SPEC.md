@@ -69,7 +69,7 @@ V1 first-class primitives:
 8. Event
 9. Supervisor
 
-The first vertical slice implements 1, 2, 4, 6, 7, 8, plus a minimal Supervisor and FakeAgentAdapter. Lease is now implemented. Topic / Channel is the remaining first-class V1 kernel primitive.
+The first vertical slice began with 1, 2, 4, 6, 7 and 8 plus a minimal Supervisor/FakeAgentAdapter. V1 now implements all listed kernel primitives, including Lease/Liveliness and local Topic/ChannelPolicy delivery. Remaining work is operator-path closure, not a new kernel primitive.
 
 ## Topic / Channel identity and policy
 
@@ -425,7 +425,7 @@ Checkpoint B and Checkpoint C admitted the thin FastAPI adapter, the read-only b
 - IDE replacement,
 - automatic planning/scheduling.
 
-The remaining unimplemented first-class V1 kernel primitive is Topic / ChannelPolicy with local durable delivery; it is not a distributed transport project.
+All planned first-class V1 kernel primitives are now implemented and independently audited. Remaining V1 work is to close the local operator path around the existing Supervisor/Codex adapter so a developer can start, observe and cancel a real Task through the supported operator surfaces. Distributed transport remains deferred.
 
 ## Completion evidence
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from roagent.api import create_app
+from roagent.runtime_core.runtime import RuntimeCore
+from roagent.supervisor.fake_adapter import FakeAgentAdapter
 
 
 def test_fastapi_adapter_builds_objects_and_returns_structured_state(tmp_path):
@@ -184,9 +186,97 @@ def test_fastapi_topic_not_found_errors_are_404(tmp_path):
         assert missing_subscription.json()["detail"]["code"] == "SubscriptionNotFoundError"
 
 
-def test_openapi_has_no_direct_execution_or_terminal_evidence_routes(tmp_path):
+def test_fastapi_supervisor_run_route_executes_through_injected_adapter(tmp_path):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    adapter = FakeAgentAdapter(
+        feedback=[("working", {"step": 1})],
+        result={"text": "completed"},
+    )
+    app = create_app(db_path, adapter=adapter)
+
+    with TestClient(app) as client:
+        agent_id = client.post("/agents", json={"name": "worker"}).json()["result"]["agent_id"]
+        client.post(f"/agents/{agent_id}/configure", json={})
+        client.post(f"/agents/{agent_id}/activate", json={})
+
+        task_id = client.post(
+            "/tasks",
+            json={"agent_id": agent_id, "title": "do the work"},
+        ).json()["result"]["task_id"]
+        resource_id = client.post(
+            "/resources",
+            json={"kind": "worktree", "locator": str(worktree)},
+        ).json()["result"]["resource_id"]
+        client.post(
+            f"/resources/{resource_id}/claims",
+            json={"task_id": task_id},
+        )
+
+        executed = client.post(f"/tasks/{task_id}/run")
+
+        assert executed.status_code == 200
+        assert executed.json()["task_id"] == task_id
+        assert executed.json()["state"] == "succeeded"
+        assert executed.json()["result"] == {"text": "completed"}
+
+        shown = client.get(f"/tasks/{task_id}")
+        assert shown.json()["state"] == "succeeded"
+        assert shown.json()["result"] == {"text": "completed"}
+
+
+def test_fastapi_supervisor_cancel_route_commits_cancelled_state(tmp_path):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = runtime.create_agent(
+            command_id="agent-create",
+            name="worker",
+        ).result["agent_id"]
+        runtime.configure_agent(command_id="agent-configure", agent_id=agent_id)
+        runtime.activate_agent(command_id="agent-activate", agent_id=agent_id)
+        task_id = runtime.create_task(
+            command_id="task-create",
+            agent_id=agent_id,
+            title="cancel me",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="resource-create",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(command_id="prestart", task_id=task_id)
+
+    adapter = FakeAgentAdapter(feedback=[], result={"text": "unused"})
+    app = create_app(db_path, adapter=adapter)
+
+    with TestClient(app) as client:
+        cancelled = client.post(f"/tasks/{task_id}/cancel")
+
+        assert cancelled.status_code == 200
+        assert cancelled.json()["task_id"] == task_id
+        assert cancelled.json()["state"] == "cancelled"
+
+        shown = client.get(f"/tasks/{task_id}")
+        assert shown.json()["state"] == "cancelled"
+
+
+def test_openapi_has_supervisor_execution_routes_but_no_direct_terminal_evidence_routes(
+    tmp_path,
+):
     app = create_app(tmp_path / "runtime.sqlite3")
     paths = app.openapi()["paths"]
+
+    assert "/tasks/{task_id}/run" in paths
+    assert "/tasks/{task_id}/cancel" in paths
 
     forbidden_fragments = (
         "/start",

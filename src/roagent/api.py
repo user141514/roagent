@@ -39,6 +39,9 @@ from .runtime_core.models import (
     TopicSubscription,
 )
 from .runtime_core.runtime import RuntimeCore
+from .supervisor.adapter import AgentAdapter
+from .supervisor.codex_adapter import CodexExecAdapter
+from .supervisor.supervisor import Supervisor
 
 
 class CommandRequest(BaseModel):
@@ -249,16 +252,26 @@ def _event(value: Event) -> EventView:
     return EventView.model_validate(value)
 
 
-def create_app(db_path: str | Path) -> FastAPI:
+def create_app(
+    db_path: str | Path,
+    *,
+    adapter: AgentAdapter | None = None,
+) -> FastAPI:
     db_path = Path(db_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        app.state.runtime = RuntimeCore(db_path)
+        runtime = RuntimeCore(db_path)
+        execution_adapter = adapter if adapter is not None else CodexExecAdapter()
+        app.state.runtime = runtime
+        app.state.supervisor = Supervisor(
+            runtime=runtime,
+            adapter=execution_adapter,
+        )
         try:
             yield
         finally:
-            app.state.runtime.close()
+            runtime.close()
 
     app = FastAPI(title="RoAgent Runtime API", version="0.1.0", lifespan=lifespan)
 
@@ -337,6 +350,18 @@ def create_app(db_path: str | Path) -> FastAPI:
 
     @app.get("/tasks/{task_id}", response_model=TaskView)
     async def get_task(task_id: str, request: Request) -> TaskView:
+        return _task(_runtime(request).get_task(task_id))
+
+    @app.post("/tasks/{task_id}/run", response_model=TaskView)
+    async def run_task(task_id: str, request: Request) -> TaskView:
+        supervisor: Supervisor = request.app.state.supervisor
+        await supervisor.run_task(task_id)
+        return _task(_runtime(request).get_task(task_id))
+
+    @app.post("/tasks/{task_id}/cancel", response_model=TaskView)
+    async def cancel_task(task_id: str, request: Request) -> TaskView:
+        supervisor: Supervisor = request.app.state.supervisor
+        await supervisor.cancel_task(task_id)
         return _task(_runtime(request).get_task(task_id))
 
     @app.post("/topics", response_model=CommandReceiptView)
