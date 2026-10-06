@@ -128,9 +128,25 @@ Phase 4 is unblocked.
 ## Phase 4 — Minimal operator surfaces
 
 Only after Checkpoint B:
-- basic CLI
-- FastAPI adapter
-- OpenAPI-generated TypeScript client
-- minimal browser inspector
+
+### Task 4.1 — Basic CLI ✅
+A thin stdlib `argparse` adapter is available as `roagent`:
+- create/configure/activate ManagedAgents,
+- create Tasks,
+- create/claim Resources,
+- inspect Tasks, leases and event history,
+- structured JSON output,
+- optional explicit `command_id` for mutation replay tests.
+
+The CLI never touches SQLite directly and does not expose `task start/succeed/fail/cancel-confirm`; execution and terminal evidence paths remain Supervisor/Runtime Core owned.
+
+### Task 4.2 — FastAPI adapter
+Pending.
+
+### Task 4.3 — OpenAPI-generated TypeScript client
+Pending.
+
+### Task 4.4 — Minimal browser inspector
+Pending.
 
 No polished Mission Control UI until runtime semantics are stable.

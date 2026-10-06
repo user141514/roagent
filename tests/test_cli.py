@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import json
+
+from roagent.cli import main
+from roagent.runtime_core.runtime import RuntimeCore
+
+
+def _run_cli(capsys, *args: str) -> dict:
+    code = main(list(args))
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    return json.loads(captured.out)
+
+
+def test_cli_can_build_minimal_runtime_objects_and_inspect_task(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+
+    agent = _run_cli(capsys, "--db", db, "agent", "create", "--name", "worker")
+    agent_id = agent["result"]["agent_id"]
+
+    configured = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "configure",
+        "--agent-id",
+        agent_id,
+    )
+    assert configured["result"]["state"] == "configured"
+
+    activated = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "activate",
+        "--agent-id",
+        agent_id,
+    )
+    assert activated["result"]["state"] == "active"
+
+    task = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "create",
+        "--agent-id",
+        agent_id,
+        "--title",
+        "inspect me",
+    )
+    task_id = task["result"]["task_id"]
+
+    shown = _run_cli(capsys, "--db", db, "task", "show", "--task-id", task_id)
+    assert shown["task_id"] == task_id
+    assert shown["agent_id"] == agent_id
+    assert shown["state"] == "pending"
+    assert shown["title"] == "inspect me"
+
+
+def test_cli_resource_claim_and_events_are_runtime_core_backed(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+
+    agent_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "create",
+        "--name",
+        "worker",
+    )["result"]["agent_id"]
+    _run_cli(capsys, "--db", db, "agent", "configure", "--agent-id", agent_id)
+    _run_cli(capsys, "--db", db, "agent", "activate", "--agent-id", agent_id)
+    task_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "create",
+        "--agent-id",
+        agent_id,
+        "--title",
+        "claim",
+    )["result"]["task_id"]
+    resource_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "resource",
+        "create",
+        "--kind",
+        "worktree",
+        "--locator",
+        "E:/roagent/example",
+    )["result"]["resource_id"]
+    claim = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "resource",
+        "claim",
+        "--resource-id",
+        resource_id,
+        "--task-id",
+        task_id,
+    )
+    assert claim["result"]["owner_task_id"] == task_id
+
+    events = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "events",
+        "--aggregate-id",
+        resource_id,
+    )
+    event_types = [event["event_type"] for event in events]
+    assert "resource.created" in event_types
+    assert "resource.claim.acquired" in event_types
+
+
+def test_cli_does_not_expose_task_execution_or_terminal_evidence_commands(tmp_path):
+    db = str(tmp_path / "runtime.sqlite3")
+
+    with RuntimeCore(db):
+        pass
+
+    for forbidden in (
+        ["task", "start"],
+        ["task", "succeed"],
+        ["task", "fail"],
+        ["task", "cancel-confirm"],
+    ):
+        try:
+            main(["--db", db, *forbidden])
+        except SystemExit as error:
+            assert error.code != 0
+        else:
+            raise AssertionError(f"forbidden CLI path unexpectedly accepted: {forbidden}")
