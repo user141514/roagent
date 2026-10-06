@@ -147,6 +147,8 @@ ResourceClaim fields: claim_id, resource_id, owner_task_id, generation, acquired
 
 Invariant: at most one unreleased claim exists for a resource. Acceptance is transactional at the Runtime Core/persistence boundary.
 
+For `worktree` resources, a Task may hold at most one active worktree claim. Runtime Core rejects a second worktree claim and treats multiple active worktree claims in pre-existing state as an invariant violation rather than selecting one arbitrarily. `get_task_worktree_binding(task_id)` is the read-only projection used by Supervisor/provider adapters; adapters never query SQLite or infer cwd independently.
+
 Initial resource kind: `worktree`.
 
 ## Liveliness leases

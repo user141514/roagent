@@ -62,6 +62,17 @@ class ResourceClaim:
 
 
 @dataclass(frozen=True, slots=True)
+class ResourceBinding:
+    claim_id: str
+    resource_id: str
+    task_id: str
+    generation: int
+    kind: str
+    locator: str
+    acquired_at: str
+
+
+@dataclass(frozen=True, slots=True)
 class LivelinessLease:
     lease_id: str
     task_id: str

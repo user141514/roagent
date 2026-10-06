@@ -150,3 +150,22 @@ FastAPI's live OpenAPI schema is exported deterministically to `frontend/openapi
 A read-only React/Vite inspector uses only the generated OpenAPI client. It exposes Runtime health, Task lookup and event-history lookup; there are no mutation controls. Vite dev/preview proxies the read-only API paths to the local Runtime API on `127.0.0.1:8000`. `roagent serve` starts the FastAPI adapter through uvicorn without adding a new state owner. Production build and strict TypeScript checks are required acceptance evidence.
 
 No polished Mission Control UI until runtime semantics are stable.
+
+## Phase 5 — First real agent adapter
+
+Checkpoint B and the minimal operator surfaces unblock one real provider integration. Keep provider-specific process/session details outside Runtime Core.
+
+### Task 5.1 — Single worktree execution binding ✅
+Runtime Core now enforces at most one active `worktree` ResourceClaim per Task, rejects a second worktree claim transactionally, fails closed if historical state somehow contains multiple active worktrees, and exposes `get_task_worktree_binding(task_id)` as a read-only projection containing the exact claim/resource/locator needed by Supervisor.
+
+### Task 5.2 — Adapter execution context + Codex exec start/result
+Pass the authoritative worktree binding into AgentAdapter through an explicit execution context. Implement one Codex CLI adapter using `codex exec --json`; parse machine events without leaking provider event types into Runtime Core.
+
+### Task 5.3 — Codex cancel/observe + process registry + lease renewal
+Bind one live subprocess to Task incarnation, support conservative cancellation and explicit loss observation, and renew the existing liveliness lease while the process is proven alive.
+
+### Task 5.4 — Real Codex vertical smoke
+Run one bounded real Codex execution in a disposable worktree/resource and prove start -> result evidence -> terminal state -> ownership release -> restart reconstruction.
+
+## Checkpoint C — Mandatory independent audit
+Repeat code/architecture and plan-drift audits before adding another provider or richer Mission Control controls.

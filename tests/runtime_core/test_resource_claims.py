@@ -88,3 +88,70 @@ def test_resource_claim_cannot_be_added_after_task_execution_starts(tmp_path):
 
         assert runtime.list_events() == before
         assert runtime.list_active_resource_claims(late) == []
+
+
+def test_task_cannot_hold_two_active_worktree_claims(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime)
+        task_id = runtime.create_task(
+            command_id="cmd-task-single-worktree",
+            agent_id=agent_id,
+            title="single worktree",
+        ).result["task_id"]
+        primary = runtime.create_resource(
+            command_id="cmd-primary-worktree",
+            kind="worktree",
+            locator="E:/roagent/primary",
+        ).result["resource_id"]
+        secondary = runtime.create_resource(
+            command_id="cmd-secondary-worktree",
+            kind="worktree",
+            locator="E:/roagent/secondary",
+        ).result["resource_id"]
+
+        runtime.claim_resource(
+            command_id="cmd-primary-worktree-claim",
+            resource_id=primary,
+            owner_task_id=task_id,
+        )
+        before = runtime.list_events()
+
+        with pytest.raises(ResourceConflictError, match="already has active worktree"):
+            runtime.claim_resource(
+                command_id="cmd-secondary-worktree-claim",
+                resource_id=secondary,
+                owner_task_id=task_id,
+            )
+
+        assert runtime.list_events() == before
+        assert runtime.list_active_resource_claims(primary)[0].owner_task_id == task_id
+        assert runtime.list_active_resource_claims(secondary) == []
+
+
+def test_runtime_projects_unique_task_worktree_binding(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime)
+        task_id = runtime.create_task(
+            command_id="cmd-task-binding",
+            agent_id=agent_id,
+            title="binding",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="cmd-binding-worktree",
+            kind="worktree",
+            locator="E:/roagent/binding",
+        ).result["resource_id"]
+        claim = runtime.claim_resource(
+            command_id="cmd-binding-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+
+        binding = runtime.get_task_worktree_binding(task_id)
+
+        assert binding.task_id == task_id
+        assert binding.claim_id == claim.result["claim_id"]
+        assert binding.resource_id == resource_id
+        assert binding.kind == "worktree"
+        assert binding.locator == "E:/roagent/binding"
+        assert binding.generation == 1

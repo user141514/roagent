@@ -37,6 +37,7 @@ from .models import (
     ManagedAgent,
     Observation,
     ObservationClass,
+    ResourceBinding,
     ResourceClaim,
     TaskFeedback,
     TaskState,
@@ -260,18 +261,22 @@ class RuntimeCore:
                 raise InvalidTransitionError(
                     f"cannot start {task_id}: assigned agent is not active"
                 )
-            claim = connection.execute(
+            worktree_claims = connection.execute(
                 "SELECT claim.claim_id, claim.resource_id "
                 "FROM resource_claims AS claim "
                 "JOIN resources AS resource ON resource.resource_id = claim.resource_id "
                 "WHERE claim.owner_task_id = ? AND claim.released_at IS NULL "
                 "AND resource.kind = 'worktree' "
-                "ORDER BY claim.generation LIMIT 1",
+                "ORDER BY claim.acquired_at, claim.claim_id LIMIT 2",
                 (task_id,),
-            ).fetchone()
-            if claim is None:
+            ).fetchall()
+            if not worktree_claims:
                 raise ResourceClaimRequiredError(
                     f"cannot start {task_id}: no active worktree resource claim"
+                )
+            if len(worktree_claims) != 1:
+                raise RuntimeInvariantError(
+                    f"cannot start {task_id}: multiple active worktree claims"
                 )
             incarnation_id = f"inc_{uuid4().hex}"
             now = _utc_now()
@@ -853,7 +858,7 @@ class RuntimeCore:
 
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             resource = connection.execute(
-                "SELECT resource_id FROM resources WHERE resource_id = ?", (resource_id,)
+                "SELECT resource_id, kind FROM resources WHERE resource_id = ?", (resource_id,)
             ).fetchone()
             if resource is None:
                 raise ResourceNotFoundError(resource_id)
@@ -868,6 +873,22 @@ class RuntimeCore:
                     f"cannot claim resource for {owner_task_id}: task state is {task_state.value}; "
                     "resource ownership must be established before execution"
                 )
+            if resource["kind"] == "worktree":
+                existing_worktree = connection.execute(
+                    "SELECT claim.claim_id, claim.resource_id "
+                    "FROM resource_claims AS claim "
+                    "JOIN resources AS existing_resource "
+                    "ON existing_resource.resource_id = claim.resource_id "
+                    "WHERE claim.owner_task_id = ? AND claim.released_at IS NULL "
+                    "AND existing_resource.kind = 'worktree' LIMIT 1",
+                    (owner_task_id,),
+                ).fetchone()
+                if existing_worktree is not None:
+                    raise ResourceConflictError(
+                        f"task {owner_task_id} already has active worktree "
+                        f"{existing_worktree['resource_id']}"
+                    )
+
             active = connection.execute(
                 "SELECT claim_id, owner_task_id FROM resource_claims "
                 "WHERE resource_id = ? AND released_at IS NULL",
@@ -921,6 +942,43 @@ class RuntimeCore:
             target_id=resource_id,
             payload=payload,
             effect=effect,
+        )
+
+    def get_task_worktree_binding(self, task_id: str) -> ResourceBinding:
+        task = self.__store.fetchone(
+            "SELECT task_id FROM tasks WHERE task_id = ?",
+            (task_id,),
+        )
+        if task is None:
+            raise TaskNotFoundError(task_id)
+
+        rows = self.__store.fetchall(
+            "SELECT claim.claim_id, claim.resource_id, claim.owner_task_id, "
+            "claim.generation, claim.acquired_at, resource.kind, resource.locator "
+            "FROM resource_claims AS claim "
+            "JOIN resources AS resource ON resource.resource_id = claim.resource_id "
+            "WHERE claim.owner_task_id = ? AND claim.released_at IS NULL "
+            "AND resource.kind = 'worktree' "
+            "ORDER BY claim.acquired_at, claim.claim_id LIMIT 2",
+            (task_id,),
+        )
+        if not rows:
+            raise ResourceClaimRequiredError(
+                f"task {task_id} has no active worktree resource claim"
+            )
+        if len(rows) != 1:
+            raise RuntimeInvariantError(
+                f"task {task_id} has multiple active worktree resource claims"
+            )
+        row = rows[0]
+        return ResourceBinding(
+            claim_id=row["claim_id"],
+            resource_id=row["resource_id"],
+            task_id=row["owner_task_id"],
+            generation=int(row["generation"]),
+            kind=row["kind"],
+            locator=row["locator"],
+            acquired_at=row["acquired_at"],
         )
 
     def get_resource_claim(self, claim_id: str) -> ResourceClaim:
