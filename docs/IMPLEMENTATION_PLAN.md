@@ -329,7 +329,7 @@ Acceptance:
 - migration failure does not leave a half-upgraded database,
 - Goal create/get/list are command/event backed and restart safe.
 
-### Task 10.2 — Task→Goal binding + Goal task projection
+### Task 10.2 — Task→Goal binding + Goal task projection ✅
 
 Add optional `goal_id` to Task creation and Task projections.
 

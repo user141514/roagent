@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 
 import pytest
 
+from roagent.runtime_core.errors import GoalNotFoundError
 from roagent.runtime_core.models import TaskState
 from roagent.runtime_core.runtime import RuntimeCore
+from roagent.supervisor.fake_adapter import FakeAgentAdapter
+from roagent.supervisor.supervisor import Supervisor
 
 
 def _create_v1_database(db_path) -> str:
@@ -171,6 +175,134 @@ def test_schema_v1_migrates_to_v2_without_changing_existing_task(tmp_path):
     assert user_version == 2
     assert "goal_id" in task_columns
     assert legacy_goal_id is None
+
+
+def _active_agent(runtime: RuntimeCore, *, suffix: str) -> str:
+    agent_id = runtime.create_agent(
+        command_id=f"agent-create-{suffix}",
+        name="worker",
+    ).result["agent_id"]
+    runtime.configure_agent(command_id=f"agent-configure-{suffix}", agent_id=agent_id)
+    runtime.activate_agent(command_id=f"agent-activate-{suffix}", agent_id=agent_id)
+    return agent_id
+
+
+def test_task_can_bind_goal_and_goal_task_projection_survives_restart(tmp_path):
+    db_path = tmp_path / "runtime.sqlite3"
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = _active_agent(runtime, suffix="bound")
+        goal_id = runtime.create_goal(
+            command_id="goal-bound",
+            title="Deliver recovery UI",
+            acceptance_criteria="Operator can reconcile stranded tasks.",
+        ).result["goal_id"]
+
+        task_id = runtime.create_task(
+            command_id="task-bound",
+            agent_id=agent_id,
+            goal_id=goal_id,
+            title="Implement recovery panel",
+        ).result["task_id"]
+
+        task = runtime.get_task(task_id)
+        assert task.goal_id == goal_id
+        assert [item.task_id for item in runtime.list_goal_tasks(goal_id)] == [task_id]
+
+    with RuntimeCore(db_path) as reopened:
+        task = reopened.get_task(task_id)
+        assert task.goal_id == goal_id
+        projected = reopened.list_goal_tasks(goal_id)
+        assert [item.task_id for item in projected] == [task_id]
+        assert projected[0].goal_id == goal_id
+
+
+def test_task_creation_rejects_missing_goal_transactionally(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime, suffix="missing")
+        event_count = len(runtime.list_events())
+
+        with pytest.raises(GoalNotFoundError):
+            runtime.create_task(
+                command_id="task-missing-goal",
+                agent_id=agent_id,
+                goal_id="goal_missing",
+                title="must not exist",
+            )
+
+        assert len(runtime.list_events()) == event_count
+
+
+def test_unbound_task_behavior_remains_supported(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime, suffix="unbound")
+        task_id = runtime.create_task(
+            command_id="task-unbound",
+            agent_id=agent_id,
+            title="legacy-style task",
+        ).result["task_id"]
+
+        assert runtime.get_task(task_id).goal_id is None
+
+
+def test_goal_bound_task_command_replay_does_not_duplicate_projection(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime, suffix="replay-binding")
+        goal_id = runtime.create_goal(
+            command_id="goal-replay-binding",
+            title="One task",
+            acceptance_criteria="Replay does not duplicate Goal membership.",
+        ).result["goal_id"]
+
+        kwargs = {
+            "command_id": "task-replay-binding",
+            "agent_id": agent_id,
+            "goal_id": goal_id,
+            "title": "exactly once",
+        }
+        first = runtime.create_task(**kwargs)
+        replay = runtime.create_task(**kwargs)
+
+        assert replay.replayed is True
+        assert replay.result == first.result
+        assert [task.task_id for task in runtime.list_goal_tasks(goal_id)] == [
+            first.result["task_id"]
+        ]
+
+
+def test_task_terminal_transition_does_not_mutate_goal(tmp_path):
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        agent_id = _active_agent(runtime, suffix="terminal")
+        goal_id = runtime.create_goal(
+            command_id="goal-terminal",
+            title="Preserve intent",
+            acceptance_criteria="Task execution must not mutate Goal.",
+        ).result["goal_id"]
+        goal_before = runtime.get_goal(goal_id)
+
+        task_id = runtime.create_task(
+            command_id="task-terminal",
+            agent_id=agent_id,
+            goal_id=goal_id,
+            title="complete normally",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="resource-terminal",
+            kind="worktree",
+            locator=str(tmp_path / "worktree"),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="claim-terminal",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+
+        adapter = FakeAgentAdapter(feedback=[], result={"text": "done"})
+        asyncio.run(Supervisor(runtime=runtime, adapter=adapter).run_task(task_id))
+
+        assert runtime.get_task(task_id).state is TaskState.SUCCEEDED
+        assert runtime.get_goal(goal_id) == goal_before
+        assert runtime.list_goal_tasks(goal_id)[0].state is TaskState.SUCCEEDED
 
 
 def test_schema_v1_migration_failure_rolls_back_version_and_goal_table(tmp_path):

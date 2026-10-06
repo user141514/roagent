@@ -999,8 +999,9 @@ class RuntimeCore:
         command_id: str,
         agent_id: str,
         title: str,
+        goal_id: str | None = None,
     ) -> CommandReceipt:
-        payload = {"agent_id": agent_id, "title": title}
+        payload = {"agent_id": agent_id, "title": title, "goal_id": goal_id}
 
         def effect(connection: sqlite3.Connection) -> dict[str, Any]:
             agent_row = connection.execute(
@@ -1012,13 +1013,28 @@ class RuntimeCore:
                 raise InvalidTransitionError(
                     f"cannot create task for {agent_id}: agent is not active"
                 )
+            if goal_id is not None:
+                goal_row = connection.execute(
+                    "SELECT 1 FROM goals WHERE goal_id = ?",
+                    (goal_id,),
+                ).fetchone()
+                if goal_row is None:
+                    raise GoalNotFoundError(goal_id)
             task_id = f"task_{uuid4().hex}"
             now = _utc_now()
             connection.execute(
-                "INSERT INTO tasks(task_id, agent_id, title, state, result_json, "
+                "INSERT INTO tasks(task_id, agent_id, goal_id, title, state, result_json, "
                 "evidence_observation_id, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)",
-                (task_id, agent_id, title, TaskState.PENDING.value, now, now),
+                "VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)",
+                (
+                    task_id,
+                    agent_id,
+                    goal_id,
+                    title,
+                    TaskState.PENDING.value,
+                    now,
+                    now,
+                ),
             )
             self._append_event(
                 connection,
@@ -1028,11 +1044,16 @@ class RuntimeCore:
                 aggregate_id=task_id,
                 payload={
                     "agent_id": agent_id,
+                    "goal_id": goal_id,
                     "title": title,
                     "state": TaskState.PENDING.value,
                 },
             )
-            return {"task_id": task_id, "state": TaskState.PENDING.value}
+            return {
+                "task_id": task_id,
+                "state": TaskState.PENDING.value,
+                "goal_id": goal_id,
+            }
 
         return self._execute_command(
             command_id=command_id,
@@ -1717,6 +1738,14 @@ class RuntimeCore:
             payload=payload,
             effect=effect,
         )
+
+    def list_goal_tasks(self, goal_id: str) -> list[ActionTask]:
+        self.get_goal(goal_id)
+        rows = self.__store.fetchall(
+            "SELECT task_id FROM tasks WHERE goal_id = ? ORDER BY created_at, task_id",
+            (goal_id,),
+        )
+        return [self.get_task(row["task_id"]) for row in rows]
 
     def get_task(self, task_id: str) -> ActionTask:
         row = self.__store.fetchone(
