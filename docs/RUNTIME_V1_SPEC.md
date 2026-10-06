@@ -124,6 +124,23 @@ Invariants:
 
 Task 6.2 does not acknowledge, consume, expire, drop or retry deliveries.
 
+## Topic delivery acknowledgement and restart semantics
+
+Task 6.3 adds explicit acknowledgement for durable per-subscriber deliveries.
+
+A delivery is pending exactly while `acknowledged_at IS NULL`. A subscriber discovers work through the Runtime Core pending-delivery projection and acknowledges by stable `delivery_id` plus its own stable `subscriber_agent_id`.
+
+Rules:
+- only the subscriber bound into the delivery may acknowledge it,
+- first acknowledgement sets `acknowledged_at` and appends one acknowledgement event,
+- acknowledging an already-acknowledged delivery is an idempotent no-op even under a new command id and does not append a duplicate acknowledgement event,
+- replaying the same command id still uses ordinary command-receipt replay,
+- removing the subscription after publish does not invalidate an already-created delivery,
+- restart reconstructs both pending and acknowledged delivery state from SQLite,
+- acknowledgement is message-routing state only and never changes Agent or Task lifecycle state.
+
+Task 6.3 does not implement policy expiry, retry scheduling, delivery deletion or wakeups.
+
 ## Stable identities
 
 Every durable object has a stable logical id. External executions additionally use a process incarnation id. PID alone is never durable identity.

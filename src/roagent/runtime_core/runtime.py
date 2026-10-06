@@ -31,6 +31,7 @@ from .errors import (
     TaskNotFoundError,
     TopicConflictError,
     TopicDeliveryNotFoundError,
+    TopicDeliveryOwnershipError,
     TopicMessageNotFoundError,
     TopicNotFoundError,
     UnsupportedChannelPolicyError,
@@ -638,6 +639,101 @@ class RuntimeCore:
             "acknowledged_at FROM topic_deliveries "
             "WHERE message_id = ? ORDER BY created_at, delivery_id",
             (message_id,),
+        )
+        return [
+            TopicDelivery(
+                delivery_id=row["delivery_id"],
+                message_id=row["message_id"],
+                subscriber_agent_id=row["subscriber_agent_id"],
+                created_at=row["created_at"],
+                acknowledged_at=row["acknowledged_at"],
+            )
+            for row in rows
+        ]
+
+    def acknowledge_topic_delivery(
+        self,
+        *,
+        command_id: str,
+        delivery_id: str,
+        subscriber_agent_id: str,
+    ) -> CommandReceipt:
+        payload = {"subscriber_agent_id": subscriber_agent_id}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            row = connection.execute(
+                "SELECT delivery.message_id, delivery.subscriber_agent_id, "
+                "delivery.acknowledged_at, message.topic_id "
+                "FROM topic_deliveries AS delivery "
+                "JOIN topic_messages AS message ON message.message_id = delivery.message_id "
+                "WHERE delivery.delivery_id = ?",
+                (delivery_id,),
+            ).fetchone()
+            if row is None:
+                raise TopicDeliveryNotFoundError(delivery_id)
+            if row["subscriber_agent_id"] != subscriber_agent_id:
+                raise TopicDeliveryOwnershipError(
+                    f"delivery {delivery_id} belongs to {row['subscriber_agent_id']}, "
+                    f"not {subscriber_agent_id}"
+                )
+            if row["acknowledged_at"] is not None:
+                return {
+                    "delivery_id": delivery_id,
+                    "message_id": row["message_id"],
+                    "subscriber_agent_id": subscriber_agent_id,
+                    "acknowledged_at": row["acknowledged_at"],
+                    "already_acknowledged": True,
+                }
+
+            now = _utc_now()
+            connection.execute(
+                "UPDATE topic_deliveries SET acknowledged_at = ? WHERE delivery_id = ?",
+                (now, delivery_id),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="topic.delivery.acknowledged",
+                aggregate_type="topic",
+                aggregate_id=row["topic_id"],
+                payload={
+                    "delivery_id": delivery_id,
+                    "message_id": row["message_id"],
+                    "subscriber_agent_id": subscriber_agent_id,
+                    "acknowledged_at": now,
+                },
+            )
+            return {
+                "delivery_id": delivery_id,
+                "message_id": row["message_id"],
+                "subscriber_agent_id": subscriber_agent_id,
+                "acknowledged_at": now,
+                "already_acknowledged": False,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="topic.delivery.acknowledge",
+            target_id=delivery_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def list_pending_topic_deliveries(
+        self,
+        subscriber_agent_id: str,
+    ) -> list[TopicDelivery]:
+        if self.__store.fetchone(
+            "SELECT 1 FROM agents WHERE agent_id = ?",
+            (subscriber_agent_id,),
+        ) is None:
+            raise AgentNotFoundError(subscriber_agent_id)
+        rows = self.__store.fetchall(
+            "SELECT delivery_id, message_id, subscriber_agent_id, created_at, "
+            "acknowledged_at FROM topic_deliveries "
+            "WHERE subscriber_agent_id = ? AND acknowledged_at IS NULL "
+            "ORDER BY created_at, delivery_id",
+            (subscriber_agent_id,),
         )
         return [
             TopicDelivery(

@@ -61,6 +61,10 @@ class TopicDeliveryNotFoundError(RuntimeCoreError):
     """A requested Topic delivery does not exist."""
 
 
+class TopicDeliveryOwnershipError(RuntimeCoreError):
+    """A delivery acknowledgement does not match the bound subscriber."""
+
+
 class LeaseNotFoundError(RuntimeCoreError):
     """A requested liveliness lease does not exist."""
 

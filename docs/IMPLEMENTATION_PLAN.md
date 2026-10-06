@@ -185,8 +185,8 @@ Runtime Core now owns stable Topic identity, unique names, payload-schema identi
 ### Task 6.2 — Reliable retained publish + per-subscriber delivery ✅
 Publishing is now a Runtime Core command for `reliable + retained` Topics. One accepted publish transactionally creates one durable TopicMessage plus one TopicDelivery for every active declared subscriber observed in the same transaction. Command replay returns the original message/delivery ids and never duplicates fan-out; inactive historical subscriptions are excluded, and zero-subscriber publish still retains the message. Unsupported best-effort/volatile semantics fail closed until Task 6.4.
 
-### Task 6.3 — Delivery acknowledgement + restart semantics
-Add idempotent per-delivery acknowledgement/consumption and prove pending/acknowledged delivery state reconstructs after restart without changing Task lifecycle state.
+### Task 6.3 — Delivery acknowledgement + restart semantics ✅
+Runtime Core now exposes subscriber-bound delivery acknowledgement and a pending-delivery projection. First acknowledgement writes one timestamp/event; command replay returns the original receipt, and later acknowledgement under a new command id is an idempotent no-op without duplicate events. Removing a subscription after publish does not invalidate an existing delivery, and pending/acknowledged state reconstructs after restart without touching Agent or Task lifecycle state.
 
 ### Task 6.4 — V1 ChannelPolicy enforcement
 Implement the planned local policy subset: reliability, retention/history depth and deadline/TTL. Expiry/dropping are message-delivery semantics only; they never infer Agent or Task lifecycle transitions.
