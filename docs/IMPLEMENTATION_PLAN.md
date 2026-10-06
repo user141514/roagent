@@ -87,8 +87,14 @@ Do not begin Phase 3 until blocking findings are resolved or the spec is deliber
 
 ## Phase 3 — Failure and liveness semantics
 
-### Task 3.1 — Task cancellation and adapter control surface
-Cancellation becomes an explicit command/transition. Expand the adapter contract with the configure/cancel/stop/observe methods required by V1 failure handling.
+### Task 3.1 — Task cancellation + cancel adapter control ✅
+Cancellation is an explicit two-phase Runtime Core transition:
+- running -> cancelling through a durable cancellation-request command,
+- external adapter cancellation is fenced against replay,
+- only trusted incarnation-bound `adapter.cancelled` evidence can commit cancelling -> cancelled,
+- terminal cancellation releases active ResourceClaims transactionally.
+
+The adapter contract gains `cancel_task` here. Configure/stop/observe stay deferred until Tasks 3.2/3.3 define the liveliness/process-loss semantics that make those operations meaningful; do not add speculative no-op methods.
 
 ### Task 3.2 — Liveliness lease
 Introduce lease holder, expiry and renewal.

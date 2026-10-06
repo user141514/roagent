@@ -282,6 +282,61 @@ class RuntimeCore:
             effect=effect,
         )
 
+    def request_task_cancellation(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+    ) -> CommandReceipt:
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            row = connection.execute(
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                raise TaskNotFoundError(task_id)
+            state = TaskState(row["state"])
+            if state is not TaskState.RUNNING:
+                raise InvalidTransitionError(
+                    f"cannot request cancellation for {task_id}: task state is {state.value}"
+                )
+            incarnation_id = row["incarnation_id"]
+            if not isinstance(incarnation_id, str) or not incarnation_id:
+                raise RuntimeInvariantError(
+                    f"running task {task_id} has no durable incarnation_id"
+                )
+
+            now = _utc_now()
+            connection.execute(
+                "UPDATE tasks SET state = ?, updated_at = ? WHERE task_id = ?",
+                (TaskState.CANCELLING.value, now, task_id),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.cancellation.requested",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "from": state.value,
+                    "to": TaskState.CANCELLING.value,
+                    "incarnation_id": incarnation_id,
+                },
+            )
+            return {
+                "task_id": task_id,
+                "state": TaskState.CANCELLING.value,
+                "incarnation_id": incarnation_id,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.cancel.request",
+            target_id=task_id,
+            payload={},
+            effect=effect,
+        )
+
     def record_task_feedback(
         self,
         *,
@@ -451,6 +506,107 @@ class RuntimeCore:
         return self._execute_command(
             command_id=command_id,
             kind="task.succeed",
+            target_id=task_id,
+            payload=payload,
+            effect=effect,
+        )
+
+    def cancel_task(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        evidence_observation_id: str,
+    ) -> CommandReceipt:
+        payload = {"evidence_observation_id": evidence_observation_id}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task_row = connection.execute(
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(task_id)
+            state = TaskState(task_row["state"])
+            if state is not TaskState.CANCELLING:
+                raise InvalidTransitionError(
+                    f"cannot cancel {task_id}: task state is {state.value}"
+                )
+
+            observation = connection.execute(
+                "SELECT classification, source, kind, subject_id, incarnation_id "
+                "FROM observations WHERE observation_id = ?",
+                (evidence_observation_id,),
+            ).fetchone()
+            if observation is None:
+                raise ObservationNotFoundError(evidence_observation_id)
+            if (
+                observation["classification"] != ObservationClass.OBSERVED.value
+                or observation["source"] != "agent-adapter"
+                or observation["kind"] != "adapter.cancelled"
+                or observation["subject_id"] != task_id
+                or observation["incarnation_id"] != task_row["incarnation_id"]
+            ):
+                raise EvidenceError(
+                    f"observation {evidence_observation_id} is not admissible cancellation "
+                    f"evidence for task {task_id}"
+                )
+
+            now = _utc_now()
+            connection.execute(
+                "UPDATE tasks SET state = ?, evidence_observation_id = ?, updated_at = ? "
+                "WHERE task_id = ?",
+                (
+                    TaskState.CANCELLED.value,
+                    evidence_observation_id,
+                    now,
+                    task_id,
+                ),
+            )
+
+            active_claims = connection.execute(
+                "SELECT claim_id, resource_id FROM resource_claims "
+                "WHERE owner_task_id = ? AND released_at IS NULL ORDER BY acquired_at",
+                (task_id,),
+            ).fetchall()
+            for claim in active_claims:
+                connection.execute(
+                    "UPDATE resource_claims SET released_at = ? WHERE claim_id = ?",
+                    (now, claim["claim_id"]),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="resource.claim.released",
+                    aggregate_type="resource",
+                    aggregate_id=claim["resource_id"],
+                    payload={
+                        "claim_id": claim["claim_id"],
+                        "owner_task_id": task_id,
+                    },
+                )
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.cancelled",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "from": state.value,
+                    "to": TaskState.CANCELLED.value,
+                    "evidence_observation_id": evidence_observation_id,
+                },
+            )
+            return {
+                "task_id": task_id,
+                "state": TaskState.CANCELLED.value,
+                "evidence_observation_id": evidence_observation_id,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.cancel",
             target_id=task_id,
             payload=payload,
             effect=effect,
@@ -670,7 +826,7 @@ class RuntimeCore:
             subject_id=subject_id,
             value=value,
             incarnation_id=None,
-            require_matching_execution=False,
+            required_state=None,
         )
 
     def _record_adapter_result(
@@ -689,7 +845,26 @@ class RuntimeCore:
             subject_id=task_id,
             value=value,
             incarnation_id=incarnation_id,
-            require_matching_execution=True,
+            required_state=TaskState.RUNNING,
+        )
+
+    def _record_adapter_cancellation(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        incarnation_id: str,
+        value: dict[str, Any],
+    ) -> CommandReceipt:
+        return self._record_observation(
+            command_id=command_id,
+            classification=ObservationClass.OBSERVED,
+            source="agent-adapter",
+            kind="adapter.cancelled",
+            subject_id=task_id,
+            value=value,
+            incarnation_id=incarnation_id,
+            required_state=TaskState.CANCELLING,
         )
 
     def _record_observation(
@@ -702,7 +877,7 @@ class RuntimeCore:
         subject_id: str,
         value: dict[str, Any],
         incarnation_id: str | None,
-        require_matching_execution: bool,
+        required_state: TaskState | None,
     ) -> CommandReceipt:
         payload = {
             "classification": classification.value,
@@ -722,14 +897,16 @@ class RuntimeCore:
                 raise TaskNotFoundError(subject_id)
             current_incarnation_id = task["incarnation_id"]
             bound_incarnation_id = incarnation_id
-            if require_matching_execution:
-                if TaskState(task["state"]) is not TaskState.RUNNING:
+            if required_state is not None:
+                actual_state = TaskState(task["state"])
+                if actual_state is not required_state:
                     raise EvidenceError(
-                        f"cannot record adapter result for {subject_id}: task is not running"
+                        f"cannot record {kind} for {subject_id}: task state is "
+                        f"{actual_state.value}; required={required_state.value}"
                     )
                 if not bound_incarnation_id or current_incarnation_id != bound_incarnation_id:
                     raise EvidenceError(
-                        f"adapter result execution {bound_incarnation_id!r} does not match active "
+                        f"{kind} execution {bound_incarnation_id!r} does not match active "
                         f"execution {current_incarnation_id!r} for task {subject_id}"
                     )
             elif bound_incarnation_id is None:

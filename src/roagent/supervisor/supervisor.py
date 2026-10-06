@@ -58,3 +58,42 @@ class Supervisor:
             task_id=task_id,
             evidence_observation_id=observed.result["observation_id"],
         )
+
+    async def cancel_task(self, task_id: str) -> None:
+        request = self._runtime.request_task_cancellation(
+            command_id=f"supervisor:{task_id}:cancel-request",
+            task_id=task_id,
+        )
+        task = self._runtime.get_task(task_id)
+
+        if request.replayed:
+            if task.state is TaskState.CANCELLED:
+                return
+            raise ExternalEffectUnknownError(
+                f"task {task_id} already has cancellation request for execution "
+                f"{task.incarnation_id}; external cancel effect may already have happened"
+            )
+
+        incarnation_id = request.result["incarnation_id"]
+        if not isinstance(incarnation_id, str) or not incarnation_id:
+            raise RuntimeInvariantError(
+                f"task {task_id} cancellation receipt has no incarnation_id"
+            )
+        if task.incarnation_id != incarnation_id or task.state is not TaskState.CANCELLING:
+            raise RuntimeInvariantError(
+                f"task {task_id} projection disagrees with cancellation receipt "
+                f"execution {incarnation_id}"
+            )
+
+        cancellation = await self._adapter.cancel_task(task)
+        observed = self._runtime._record_adapter_cancellation(
+            command_id=f"supervisor:{task_id}:cancel-observation",
+            task_id=task_id,
+            incarnation_id=incarnation_id,
+            value=cancellation.result,
+        )
+        self._runtime.cancel_task(
+            command_id=f"supervisor:{task_id}:cancel-confirm",
+            task_id=task_id,
+            evidence_observation_id=observed.result["observation_id"],
+        )

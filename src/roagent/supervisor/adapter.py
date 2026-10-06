@@ -20,6 +20,14 @@ class AdapterExecution:
     result: dict[str, Any]
 
 
+@dataclass(frozen=True, slots=True)
+class AdapterCancellation:
+    result: dict[str, Any]
+
+
 class AgentAdapter(Protocol):
     async def start_task(self, task: ActionTask) -> AdapterExecution:
         """Execute one task and return adapter-observed feedback/result."""
+
+    async def cancel_task(self, task: ActionTask) -> AdapterCancellation:
+        """Request cancellation of one active task execution."""

@@ -6,7 +6,7 @@ from typing import Any
 
 from roagent.runtime_core.models import ActionTask
 
-from .adapter import AdapterExecution, AdapterFeedback
+from .adapter import AdapterCancellation, AdapterExecution, AdapterFeedback
 
 
 class FakeAgentAdapter:
@@ -15,11 +15,16 @@ class FakeAgentAdapter:
         *,
         feedback: list[tuple[str, dict[str, Any]]],
         result: dict[str, Any],
+        cancel_result: dict[str, Any] | None = None,
     ) -> None:
         self._feedback = tuple(
             AdapterFeedback(message=message, payload=payload) for message, payload in feedback
         )
         self._result = dict(result)
+        self._cancel_result = dict(cancel_result or {"cancelled": True})
 
     async def start_task(self, task: ActionTask) -> AdapterExecution:
         return AdapterExecution(feedback=self._feedback, result=dict(self._result))
+
+    async def cancel_task(self, task: ActionTask) -> AdapterCancellation:
+        return AdapterCancellation(result=dict(self._cancel_result))

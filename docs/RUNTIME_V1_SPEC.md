@@ -179,16 +179,33 @@ Transactions must keep state mutation and its corresponding event/receipt consis
 
 ## Supervisor and adapter contract
 
-Checkpoint A uses the smallest adapter contract needed to prove one restart-safe external execution:
+Checkpoint A uses the smallest adapter contract needed to prove one restart-safe external execution. Phase 3 adds control operations only when their owning runtime semantics exist.
+
+After Task 3.1 the contract is:
 
 ```python
 class AgentAdapter(Protocol):
     async def start_task(self, task: ActionTask) -> AdapterExecution: ...
+    async def cancel_task(self, task: ActionTask) -> AdapterCancellation: ...
 ```
 
-Phase 3 expands the V1 adapter contract with configure/cancel/stop/observe once failure, cancellation, and liveliness semantics are implemented.
+Cancellation is two-phase and remains Runtime Core authoritative:
 
-V1 starts with `FakeAgentAdapter` only. Real Codex/Claude/OpenCode adapters are out of scope until the kernel checkpoint passes.
+```text
+running
+-> Runtime Core accepts cancellation request
+-> cancelling
+-> adapter cancel effect
+-> trusted adapter.cancelled observation
+-> Runtime Core accepts terminal cancellation
+-> cancelled + transactional resource release
+```
+
+A replayed cancellation request while the Task is still `cancelling` is UNKNOWN with respect to the external cancel effect and must not blindly call the adapter again. A reported observation cannot confirm cancellation.
+
+The remaining configure/stop/observe adapter operations are added with the Phase 3 liveliness/process-loss semantics that define their preconditions and evidence. V1 does not add empty speculative control methods.
+
+V1 starts with `FakeAgentAdapter` only. Real Codex/Claude/OpenCode adapters remain out of scope until the kernel failure/liveness checkpoint passes.
 
 ## First vertical slice
 
