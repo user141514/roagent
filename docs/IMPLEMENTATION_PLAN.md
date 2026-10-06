@@ -140,8 +140,8 @@ A thin stdlib `argparse` adapter is available as `roagent`:
 
 The CLI never touches SQLite directly and does not expose `task start/succeed/fail/cancel-confirm`; execution and terminal evidence paths remain Supervisor/Runtime Core owned.
 
-### Task 4.2 — FastAPI adapter
-Pending.
+### Task 4.2 — FastAPI adapter ✅
+A thin FastAPI transport adapter now exposes the same safe operator surface as the CLI: agent setup, Task creation/inspection, Resource creation/claim, lease inspection, event history and health. Requests optionally carry durable `command_id` values; runtime-domain errors are translated to HTTP status/detail without duplicating business state. The adapter owns no lifecycle state and never touches SQLite directly. Direct execution/terminal-evidence routes remain intentionally absent.
 
 ### Task 4.3 — OpenAPI-generated TypeScript client
 Pending.

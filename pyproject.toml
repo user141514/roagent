@@ -7,13 +7,16 @@ name = "roagent"
 version = "0.1.0"
 description = "Robotics-inspired runtime and control plane for software agents"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "fastapi>=0.142.2",
+]
 
 [project.scripts]
 roagent = "roagent.cli:main"
 
 [dependency-groups]
 dev = [
+  "httpx>=0.28.1",
   "hypothesis>=6.140",
   "pytest>=8.4",
   "ruff>=0.13",
