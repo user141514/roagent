@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+import { shellCopy, type BilingualCopy } from "../ui-copy";
+import { BilingualLabel } from "./bilingual-label";
+
 export type WorkspaceKey =
   | "overview"
   | "goals"
@@ -18,56 +21,47 @@ type IconName =
 
 const navItems: Array<{
   key: WorkspaceKey;
-  label: string;
-  description: string;
+  label: BilingualCopy;
+  description: BilingualCopy;
   icon: IconName;
 }> = [
   {
     key: "overview",
-    label: "Overview",
-    description: "Runtime at a glance",
+    label: shellCopy.nav.overview.label,
+    description: shellCopy.nav.overview.description,
     icon: "overview",
   },
   {
     key: "goals",
-    label: "Goals",
-    description: "Intent and acceptance",
+    label: shellCopy.nav.goals.label,
+    description: shellCopy.nav.goals.description,
     icon: "goal",
   },
   {
     key: "tasks",
-    label: "Tasks",
-    description: "Execution and recovery",
+    label: shellCopy.nav.tasks.label,
+    description: shellCopy.nav.tasks.description,
     icon: "task",
   },
   {
     key: "artifacts",
-    label: "Artifacts",
-    description: "Durable output references",
+    label: shellCopy.nav.artifacts.label,
+    description: shellCopy.nav.artifacts.description,
     icon: "artifact",
   },
   {
     key: "channels",
-    label: "Channels",
-    description: "Topics and deliveries",
+    label: shellCopy.nav.channels.label,
+    description: shellCopy.nav.channels.description,
     icon: "channel",
   },
   {
     key: "events",
-    label: "Events",
-    description: "Runtime history",
+    label: shellCopy.nav.events.label,
+    description: shellCopy.nav.events.description,
     icon: "event",
   },
 ];
-
-const viewTitles: Record<WorkspaceKey, { eyebrow: string; title: string }> = {
-  overview: { eyebrow: "Mission Control", title: "Overview" },
-  goals: { eyebrow: "Intent", title: "Goals" },
-  tasks: { eyebrow: "Execution", title: "Tasks" },
-  artifacts: { eyebrow: "Outputs", title: "Artifacts" },
-  channels: { eyebrow: "Messaging", title: "Channels" },
-  events: { eyebrow: "Diagnostics", title: "Events" },
-};
 
 function Icon({ name }: { name: IconName }) {
   if (name === "overview") {
@@ -150,7 +144,7 @@ export function MissionShell({
   children: ReactNode;
 }) {
   const ready = runtimeReady(health);
-  const title = viewTitles[activeView];
+  const title = shellCopy.nav[activeView];
 
   return (
     <div className="mission-shell">
@@ -161,12 +155,14 @@ export function MissionShell({
           </div>
           <div>
             <strong>RoAgent</strong>
-            <span>local control plane</span>
+            <span>本地智能体控制平面 · Local control plane</span>
           </div>
         </div>
 
-        <nav className="mission-nav" aria-label="Mission Control">
-          <p className="mission-nav-label">Workspace</p>
+        <nav className="mission-nav" aria-label="Mission Control / 任务控制台">
+          <p className="mission-nav-label">
+            <BilingualLabel copy={shellCopy.workspace} compact />
+          </p>
           {navItems.map((item) => (
             <button
               className={activeView === item.key ? "mission-nav-item active" : "mission-nav-item"}
@@ -178,8 +174,12 @@ export function MissionShell({
                 <Icon name={item.icon} />
               </span>
               <span className="mission-nav-copy">
-                <strong>{item.label}</strong>
-                <small>{item.description}</small>
+                <strong>
+                  <BilingualLabel copy={item.label} />
+                </strong>
+                <small>
+                  <BilingualLabel copy={item.description} compact />
+                </small>
               </span>
             </button>
           ))}
@@ -188,8 +188,21 @@ export function MissionShell({
         <div className="mission-sidebar-footer">
           <span className={ready === true ? "runtime-dot ready" : ready === false ? "runtime-dot down" : "runtime-dot"} />
           <div>
-            <strong>Local Runtime</strong>
-            <span>{ready === true ? "Ready" : ready === false ? "Unavailable" : "Connecting"}</span>
+            <strong>
+              <BilingualLabel copy={shellCopy.localRuntime} />
+            </strong>
+            <span>
+              <BilingualLabel
+                compact
+                copy={
+                  ready === true
+                    ? shellCopy.ready
+                    : ready === false
+                      ? shellCopy.unavailable
+                      : shellCopy.connecting
+                }
+              />
+            </span>
           </div>
         </div>
       </aside>
@@ -197,12 +210,25 @@ export function MissionShell({
       <section className="mission-workspace">
         <header className="mission-topbar">
           <div>
-            <p>{title.eyebrow}</p>
-            <h1>{title.title}</h1>
+            <p>
+              <BilingualLabel copy={title.eyebrow} compact />
+            </p>
+            <h1>
+              <BilingualLabel copy={title.label} />
+            </h1>
           </div>
           <div className={ready === true ? "runtime-chip ready" : ready === false ? "runtime-chip down" : "runtime-chip"}>
             <span />
-            {ready === true ? "Runtime ready" : ready === false ? "Runtime unavailable" : "Checking runtime"}
+            <BilingualLabel
+              compact
+              copy={
+                ready === true
+                  ? shellCopy.runtimeReady
+                  : ready === false
+                    ? shellCopy.runtimeUnavailable
+                    : shellCopy.checkingRuntime
+              }
+            />
           </div>
         </header>
 
@@ -212,8 +238,12 @@ export function MissionShell({
       <aside className="mission-inspector">
         <div className="mission-inspector-header">
           <div>
-            <p>Inspector</p>
-            <h2>Authoritative state</h2>
+            <p>
+              <BilingualLabel copy={shellCopy.inspector} compact />
+            </p>
+            <h2>
+              <BilingualLabel copy={shellCopy.authoritativeState} />
+            </h2>
           </div>
           <span>Runtime Core</span>
         </div>

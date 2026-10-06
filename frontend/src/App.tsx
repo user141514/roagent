@@ -1,8 +1,10 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import { BilingualLabel } from "./components/bilingual-label";
 import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { createRuntimeClient } from "./runtime-client/client";
 import type { components } from "./runtime-client/schema";
+import { bilingualAria, taskCopy, taskStateCopy } from "./ui-copy";
 
 type AgentView = components["schemas"]["AgentView"];
 type GoalView = components["schemas"]["GoalView"];
@@ -10,6 +12,7 @@ type ArtifactView = components["schemas"]["ArtifactView"];
 type TaskView = components["schemas"]["TaskView"];
 type EventView = components["schemas"]["EventView"];
 type CommandReceiptView = components["schemas"]["CommandReceiptView"];
+type ResourceBindingView = components["schemas"]["ResourceBindingView"];
 type TopicView = components["schemas"]["TopicView"];
 type TopicSubscriptionView = components["schemas"]["TopicSubscriptionView"];
 type TopicMessageView = components["schemas"]["TopicMessageView"];
@@ -33,6 +36,10 @@ function parseObjectJson(value: string): Record<string, unknown> {
     throw new Error("Payload must be a JSON object.");
   }
   return parsed as Record<string, unknown>;
+}
+
+function taskOwnsActiveWorktree(state: string): boolean {
+  return state === "pending" || state === "running" || state === "cancelling";
 }
 
 export function App() {
@@ -59,10 +66,16 @@ export function App() {
 
   const [taskId, setTaskId] = useState("");
   const [task, setTask] = useState<TaskView | null>(null);
+  const [taskWorktree, setTaskWorktree] = useState<ResourceBindingView | null>(null);
   const [taskError, setTaskError] = useState("");
   const [taskActionMessage, setTaskActionMessage] = useState("");
   const [reconcileReason, setReconcileReason] = useState("");
   const [reconcileConfirmed, setReconcileConfirmed] = useState(false);
+  const [provisionGoalId, setProvisionGoalId] = useState("");
+  const [provisionTitle, setProvisionTitle] = useState("");
+  const [provisionWorktree, setProvisionWorktree] = useState("");
+  const [provisionAgentId, setProvisionAgentId] = useState("");
+  const [isProvisioning, setIsProvisioning] = useState(false);
 
   const [artifactTaskId, setArtifactTaskId] = useState("");
   const [artifactName, setArtifactName] = useState("report.md");
@@ -155,6 +168,18 @@ export function App() {
     return agents.find((item) => item.agent_id === agentId)?.name ?? agentId;
   }
 
+  async function loadTaskWorktree(id: string) {
+    const { data, error } = await client.GET("/tasks/{task_id}/worktree", {
+      params: { path: { task_id: id } },
+    });
+    if (error) {
+      setTaskWorktree(null);
+      return null;
+    }
+    setTaskWorktree(data ?? null);
+    return data ?? null;
+  }
+
   async function loadGoal(id: string) {
     setGoalError("");
     setGoalId(id);
@@ -223,6 +248,7 @@ export function App() {
   async function loadTask(id: string) {
     setTaskError("");
     setTask(null);
+    setTaskWorktree(null);
     setTaskId(id);
 
     const { data, error } = await client.GET("/tasks/{task_id}", {
@@ -232,7 +258,13 @@ export function App() {
       setTaskError(errorText(error));
       return;
     }
-    setTask(data ?? null);
+    const loadedTask = data ?? null;
+    setTask(loadedTask);
+    if (loadedTask && taskOwnsActiveWorktree(loadedTask.state)) {
+      await loadTaskWorktree(id);
+    } else {
+      setTaskWorktree(null);
+    }
     setReconcileReason("");
     setReconcileConfirmed(false);
   }
@@ -247,12 +279,83 @@ export function App() {
     await loadTask(id);
   }
 
+  async function provisionTask(event: FormEvent) {
+    event.preventDefault();
+    setTaskError("");
+    setTaskActionMessage("");
+
+    const goalId = provisionGoalId.trim();
+    const title = provisionTitle.trim();
+    const worktreeLocator = provisionWorktree.trim();
+    const selectedAgentId = provisionAgentId.trim();
+
+    if (!goalId || !title || !worktreeLocator) {
+      setTaskError("Goal, Task instruction and local workspace are required.");
+      return;
+    }
+
+    setIsProvisioning(true);
+    const { data, error } = await client.POST("/tasks/provision", {
+      body: {
+        goal_id: goalId,
+        title,
+        worktree_locator: worktreeLocator,
+        agent_id: selectedAgentId || null,
+      },
+    });
+    setIsProvisioning(false);
+
+    if (error) {
+      setTaskError(errorText(error));
+      return;
+    }
+
+    const createdTaskId = data?.result.task_id;
+    if (typeof createdTaskId !== "string") {
+      setTaskError("Provisioning succeeded without a durable task_id.");
+      return;
+    }
+
+    setTaskActionMessage(
+      taskCopy.provisioned.zh + " · " + taskCopy.provisioned.en,
+    );
+    setProvisionTitle("");
+    await refreshInventories();
+    await loadTask(createdTaskId);
+  }
+
+  async function abandonTask() {
+    if (!task) {
+      return;
+    }
+    setTaskError("");
+    setTaskActionMessage("");
+
+    const { data, error } = await client.POST("/tasks/{task_id}/abandon", {
+      params: { path: { task_id: task.task_id } },
+      body: {},
+    });
+    if (error) {
+      setTaskError(errorText(error));
+      return;
+    }
+
+    setTask(data ?? null);
+    setTaskWorktree(null);
+    setTaskActionMessage(
+      taskCopy.abandoned.zh + " · " + taskCopy.abandoned.en,
+    );
+    await refreshInventories();
+  }
+
   async function runTask() {
     if (!task) {
       return;
     }
     setTaskError("");
-    setTaskActionMessage("Run request in progress. Cancel remains available.");
+    setTaskActionMessage(
+      taskCopy.runningRequest.zh + " · " + taskCopy.runningRequest.en,
+    );
 
     const { data, error } = await client.POST("/tasks/{task_id}/run", {
       params: { path: { task_id: task.task_id } },
@@ -260,10 +363,19 @@ export function App() {
     if (error) {
       setTaskError(errorText(error));
       setTaskActionMessage("");
+      await Promise.all([loadTask(task.task_id), refreshInventories()]);
       return;
     }
-    setTask(data ?? null);
-    setTaskActionMessage("Run request completed.");
+    const completedTask = data ?? null;
+    setTask(completedTask);
+    if (completedTask && taskOwnsActiveWorktree(completedTask.state)) {
+      await loadTaskWorktree(task.task_id);
+    } else {
+      setTaskWorktree(null);
+    }
+    setTaskActionMessage(
+      taskCopy.runCompleted.zh + " · " + taskCopy.runCompleted.en,
+    );
     await refreshInventories();
   }
 
@@ -272,7 +384,9 @@ export function App() {
       return;
     }
     setTaskError("");
-    setTaskActionMessage("Cancel request in progress.");
+    setTaskActionMessage(
+      taskCopy.cancelRequested.zh + " · " + taskCopy.cancelRequested.en,
+    );
 
     const { data, error } = await client.POST("/tasks/{task_id}/cancel", {
       params: { path: { task_id: task.task_id } },
@@ -282,8 +396,16 @@ export function App() {
       setTaskActionMessage("");
       return;
     }
-    setTask(data ?? null);
-    setTaskActionMessage("Cancel request completed.");
+    const cancelledTask = data ?? null;
+    setTask(cancelledTask);
+    if (cancelledTask && taskOwnsActiveWorktree(cancelledTask.state)) {
+      await loadTaskWorktree(task.task_id);
+    } else {
+      setTaskWorktree(null);
+    }
+    setTaskActionMessage(
+      taskCopy.cancelCompleted.zh + " · " + taskCopy.cancelCompleted.en,
+    );
     await refreshInventories();
   }
 
@@ -343,6 +465,7 @@ export function App() {
     }
 
     setTask(refreshed.data ?? data ?? null);
+    setTaskWorktree(null);
     setReconcileReason("");
     setReconcileConfirmed(false);
     setTaskActionMessage("Reconciliation completed and authoritative task state refreshed.");
@@ -665,6 +788,17 @@ export function App() {
     "ready" in health &&
     (health as { ready?: unknown }).ready === true;
 
+  const activeAgents = agents.filter((item) => item.state === "active");
+  const provisionNeedsAgentSelection = activeAgents.length > 1;
+  const provisionBlockedNoActive = agents.length > 0 && activeAgents.length === 0;
+  const provisionReady =
+    !!provisionGoalId.trim() &&
+    !!provisionTitle.trim() &&
+    !!provisionWorktree.trim() &&
+    !provisionBlockedNoActive &&
+    (!provisionNeedsAgentSelection || !!provisionAgentId.trim()) &&
+    !isProvisioning;
+
   const inspectorValue: unknown =
     activeView === "overview"
       ? health
@@ -672,6 +806,8 @@ export function App() {
         ? goal ?? goalMutation
         : activeView === "tasks"
           ? task
+            ? { task, worktree: taskWorktree }
+            : null
           : activeView === "artifacts"
             ? artifact ?? artifactMutation ?? taskArtifacts
             : activeView === "channels"
@@ -962,17 +1098,179 @@ export function App() {
         <div className="workspace-stack">
           <div className="workspace-heading">
             <div>
-              <p className="workspace-kicker">Execution</p>
-              <h2>Tasks</h2>
-              <p>One authoritative execution unit with explicit lifecycle and recovery.</p>
+              <p className="workspace-kicker">
+                <BilingualLabel copy={taskCopy.provisionKicker} compact />
+              </p>
+              <h2>
+                <BilingualLabel copy={taskCopy.heading} />
+              </h2>
+              <p>
+                {taskCopy.headingDescription.zh}
+                <span className="copy-en-line">{taskCopy.headingDescription.en}</span>
+              </p>
             </div>
           </div>
+
+          <article className="task-provision-card">
+            <div className="task-provision-art" aria-hidden="true">
+              <span className="task-provision-index">01</span>
+              <div className="task-provision-orbit">
+                <span className="orbit-core">R</span>
+                <span className="orbit-node node-goal">G</span>
+                <span className="orbit-node node-task">T</span>
+                <span className="orbit-node node-worktree">W</span>
+              </div>
+              <div className="task-provision-art-copy">
+                <span>GOAL</span>
+                <i>→</i>
+                <span>TASK</span>
+                <i>→</i>
+                <span>WORKTREE</span>
+              </div>
+            </div>
+
+            <div className="task-provision-body">
+              <div className="task-provision-heading">
+                <div>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={taskCopy.provisionKicker} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={taskCopy.provisionTitle} />
+                  </h3>
+                  <p>
+                    {taskCopy.provisionDescription.zh}
+                    <span className="copy-en-line">
+                      {taskCopy.provisionDescription.en}
+                    </span>
+                  </p>
+                </div>
+                <span className="runtime-owned-chip">
+                  Runtime Core
+                  <small>owns provisioning</small>
+                </span>
+              </div>
+
+              <form className="task-provision-form" onSubmit={provisionTask}>
+                <label>
+                  <span>
+                    <BilingualLabel copy={taskCopy.goal} compact />
+                  </span>
+                  <select
+                    aria-label={bilingualAria(taskCopy.goal)}
+                    value={provisionGoalId}
+                    onChange={(event) => setProvisionGoalId(event.target.value)}
+                  >
+                    <option value="">
+                      {goals.length
+                        ? "选择目标 / Select a Goal…"
+                        : "请先创建目标 / Create a Goal first"}
+                    </option>
+                    {goals.map((item) => (
+                      <option key={item.goal_id} value={item.goal_id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  <span>
+                    <BilingualLabel copy={taskCopy.instruction} compact />
+                  </span>
+                  <input
+                    aria-label={bilingualAria(taskCopy.instruction)}
+                    value={provisionTitle}
+                    onChange={(event) => setProvisionTitle(event.target.value)}
+                    placeholder="例如：完成这次边界明确的实现 / e.g. implement the bounded change"
+                  />
+                </label>
+
+                <label>
+                  <span>
+                    <BilingualLabel copy={taskCopy.workspace} compact />
+                  </span>
+                  <input
+                    aria-label={bilingualAria(taskCopy.workspace)}
+                    value={provisionWorktree}
+                    onChange={(event) => setProvisionWorktree(event.target.value)}
+                    placeholder="E:/repo/worktree"
+                  />
+                </label>
+
+                <div className="runtime-assignment">
+                  <span className="runtime-assignment-dot" />
+                  <div>
+                    <strong>
+                      <BilingualLabel copy={taskCopy.runtimeAssignedAgent} />
+                    </strong>
+                    <span>
+                      {agents.length === 0
+                        ? taskCopy.defaultAgent.zh + " · " + taskCopy.defaultAgent.en
+                        : activeAgents.length === 1
+                          ? agentName(activeAgents[0].agent_id) + " · ACTIVE"
+                          : provisionBlockedNoActive
+                            ? taskCopy.noActiveAgent.zh + " · " + taskCopy.noActiveAgent.en
+                            : taskCopy.agentAmbiguous.zh + " · " + taskCopy.agentAmbiguous.en}
+                    </span>
+                  </div>
+                </div>
+
+                {provisionNeedsAgentSelection ? (
+                  <details className="provision-advanced" open={!provisionAgentId}>
+                    <summary>
+                      <BilingualLabel copy={taskCopy.advancedAgent} compact />
+                    </summary>
+                    <label>
+                      <span>
+                        <BilingualLabel copy={taskCopy.agent} compact />
+                      </span>
+                      <select
+                        aria-label={bilingualAria(taskCopy.advancedAgent)}
+                        value={provisionAgentId}
+                        onChange={(event) => setProvisionAgentId(event.target.value)}
+                      >
+                        <option value="">选择活动 Agent / Select active Agent…</option>
+                        {activeAgents.map((item) => (
+                          <option key={item.agent_id} value={item.agent_id}>
+                            {item.name} · {item.agent_id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </details>
+                ) : null}
+
+                {provisionBlockedNoActive ? (
+                  <div className="provision-warning">
+                    {taskCopy.noActiveAgent.zh}
+                    <span>{taskCopy.noActiveAgent.en}</span>
+                  </div>
+                ) : null}
+
+                <button
+                  className="provision-primary-action"
+                  type="submit"
+                  disabled={!provisionReady}
+                >
+                  <BilingualLabel
+                    copy={isProvisioning ? taskCopy.provisioning : taskCopy.provision}
+                  />
+                  <span aria-hidden="true">→</span>
+                </button>
+              </form>
+            </div>
+          </article>
 
           <article className="surface-card">
             <div className="surface-card-header">
               <div>
-                <span className="surface-eyebrow">Browse</span>
-                <h3>Runtime Tasks</h3>
+                <span className="surface-eyebrow">
+                  <BilingualLabel copy={taskCopy.browseKicker} compact />
+                </span>
+                <h3>
+                  <BilingualLabel copy={taskCopy.runtimeTasks} />
+                </h3>
               </div>
               <span className="count-badge">{tasks.length}</span>
             </div>
@@ -997,16 +1295,28 @@ export function App() {
                       </small>
                     </span>
                     <span className={`status-pill state-${item.state}`}>
-                      {item.state}
+                      <BilingualLabel
+                        compact
+                        copy={
+                          taskStateCopy[item.state] ?? {
+                            zh: item.state,
+                            en: item.state,
+                          }
+                        }
+                      />
                     </span>
                   </button>
                 ))}
               </div>
             ) : (
-              <p className="surface-help">No Tasks exist in this Runtime yet.</p>
+              <p className="surface-help">
+                {taskCopy.noTasks.zh} · {taskCopy.noTasks.en}
+              </p>
             )}
             <details className="advanced-lookup">
-              <summary>Advanced: open by Task id</summary>
+              <summary>
+                <BilingualLabel copy={taskCopy.advancedLookup} compact />
+              </summary>
               <form className="inline-form" onSubmit={lookupTask}>
                 <input
                   aria-label="Task id"
@@ -1014,7 +1324,9 @@ export function App() {
                   onChange={(event) => setTaskId(event.target.value)}
                   placeholder="task_..."
                 />
-                <button type="submit">Open</button>
+                <button type="submit">
+                  <BilingualLabel copy={taskCopy.open} compact />
+                </button>
               </form>
             </details>
           </article>
@@ -1028,44 +1340,82 @@ export function App() {
             <article className="entity-sheet task-sheet">
               <div className="entity-sheet-header">
                 <div>
-                  <span className="surface-eyebrow">Selected Task</span>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={taskCopy.selectedTask} compact />
+                  </span>
                   <h3>{task.title}</h3>
                   <div className="entity-meta">
                     <code>{task.task_id}</code>
-                    {task.goal_id ? <span>Goal {task.goal_id}</span> : <span>Unbound Goal</span>}
+                    {task.goal_id ? (
+                      <span>
+                        目标 / Goal ·{" "}
+                        {goals.find((item) => item.goal_id === task.goal_id)?.title ??
+                          task.goal_id}
+                      </span>
+                    ) : (
+                      <span>未绑定目标 / Unbound Goal</span>
+                    )}
                   </div>
                 </div>
                 <span className={`status-pill large state-${task.state}`}>
-                  {task.state}
+                  <BilingualLabel
+                    compact
+                    copy={
+                      taskStateCopy[task.state] ?? {
+                        zh: task.state,
+                        en: task.state,
+                      }
+                    }
+                  />
                 </span>
               </div>
 
-              <div className="task-action-row">
-                <button type="button" onClick={() => void runTask()}>
-                  Run Task
-                </button>
-                <button
-                  className="button-secondary"
-                  type="button"
-                  onClick={() => void cancelTask()}
-                >
-                  Cancel
-                </button>
-              </div>
+              {task.state === "pending" ? (
+                <div className="task-action-row">
+                  <button type="button" onClick={() => void runTask()}>
+                    <BilingualLabel copy={taskCopy.run} />
+                  </button>
+                  <button
+                    className="button-secondary"
+                    type="button"
+                    onClick={() => void abandonTask()}
+                  >
+                    <BilingualLabel copy={taskCopy.abandon} />
+                  </button>
+                </div>
+              ) : task.state === "running" ? (
+                <div className="task-action-row">
+                  <button
+                    className="button-secondary"
+                    type="button"
+                    onClick={() => void cancelTask()}
+                  >
+                    <BilingualLabel copy={taskCopy.cancel} />
+                  </button>
+                </div>
+              ) : null}
 
               {(task.state === "running" || task.state === "cancelling") &&
               task.incarnation_id ? (
                 <form className="recovery-card" onSubmit={reconcileTask}>
                   <div>
-                    <span className="surface-eyebrow">Recovery boundary</span>
-                    <h4>Recover stranded execution</h4>
+                    <span className="surface-eyebrow">
+                      <BilingualLabel copy={taskCopy.recoveryBoundary} compact />
+                    </span>
+                    <h4>
+                      <BilingualLabel copy={taskCopy.recoveryTitle} />
+                    </h4>
                     <p>
-                      Only use after independently proving the external effect is
-                      quiescent. Recovery never fabricates success.
+                      {taskCopy.recoveryDescription.zh}
+                      <span className="copy-en-line">
+                        {taskCopy.recoveryDescription.en}
+                      </span>
                     </p>
                   </div>
                   <label>
-                    <span>Recovery evidence</span>
+                    <span>
+                      <BilingualLabel copy={taskCopy.recoveryEvidence} compact />
+                    </span>
                     <input
                       aria-label="Reconciliation reason"
                       value={reconcileReason}
@@ -1079,39 +1429,71 @@ export function App() {
                       checked={reconcileConfirmed}
                       onChange={(event) => setReconcileConfirmed(event.target.checked)}
                     />
-                    <span>I verified the external effect can no longer mutate the resource.</span>
+                    <span>
+                      {taskCopy.confirmQuiescent.zh}
+                      <span className="copy-en-line">
+                        {taskCopy.confirmQuiescent.en}
+                      </span>
+                    </span>
                   </label>
                   <button
                     className="button-danger"
                     type="submit"
                     disabled={!reconcileConfirmed || !reconcileReason.trim()}
                   >
-                    Reconcile Task
+                    <BilingualLabel copy={taskCopy.recover} />
                   </button>
                 </form>
               ) : null}
 
+              <div className="task-worktree-binding">
+                <div>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={taskCopy.worktree} compact />
+                  </span>
+                  <strong>
+                    {taskWorktree?.locator ??
+                      (taskCopy.noWorktree.zh + " · " + taskCopy.noWorktree.en)}
+                  </strong>
+                </div>
+                {taskWorktree ? (
+                  <div className="binding-identities">
+                    <code>{taskWorktree.resource_id}</code>
+                    <code>{taskWorktree.claim_id}</code>
+                  </div>
+                ) : null}
+              </div>
+
               <div className="workspace-grid three-up task-facts">
                 <div className="fact-card">
-                  <span>Agent</span>
+                  <span>
+                    <BilingualLabel copy={taskCopy.agent} compact />
+                  </span>
                   <strong>{agentName(task.agent_id)}</strong>
                   <code>{task.agent_id}</code>
                 </div>
                 <div className="fact-card">
-                  <span>Incarnation</span>
-                  <code>{task.incarnation_id ?? "not running"}</code>
+                  <span>
+                    <BilingualLabel copy={taskCopy.incarnation} compact />
+                  </span>
+                  <code>{task.incarnation_id ?? "未开始 / not running"}</code>
                 </div>
                 <div className="fact-card">
-                  <span>Evidence</span>
-                  <code>{task.evidence_observation_id ?? "none"}</code>
+                  <span>
+                    <BilingualLabel copy={taskCopy.evidence} compact />
+                  </span>
+                  <code>{task.evidence_observation_id ?? "无 / none"}</code>
                 </div>
               </div>
             </article>
           ) : (
             <div className="empty-state">
               <span className="empty-state-mark">T</span>
-              <strong>No Task selected</strong>
-              <p>Load a Task to inspect lifecycle, execution and recovery controls.</p>
+              <strong>
+                {taskCopy.noTaskSelected.zh} · {taskCopy.noTaskSelected.en}
+              </strong>
+              <p>从上方列表选择任务，查看执行、工作区绑定与恢复控制。</p>
+              <span>Select a Task above to inspect execution, binding and recovery.</span>
             </div>
           )}
         </div>

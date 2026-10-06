@@ -760,7 +760,7 @@ Acceptance:
 - OpenAPI snapshot and generated TypeScript schema stay fresh,
 - existing Supervisor-owned `/run` path is unchanged.
 
-### Task 15.4 — Bilingual Mission Control Task flow
+### Task 15.4 — Bilingual Mission Control Task flow ✅
 
 Apply the independent bilingual/art-direction baseline preserved on
 `feat/bilingual-visual-v1` to the new Task flow.
