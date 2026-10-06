@@ -199,12 +199,13 @@ Transactions must keep state mutation and its corresponding event/receipt consis
 
 Checkpoint A uses the smallest adapter contract needed to prove one restart-safe external execution. Phase 3 adds control operations only when their owning runtime semantics exist.
 
-After Task 3.1 the contract is:
+After Task 3.3 the contract is:
 
 ```python
 class AgentAdapter(Protocol):
     async def start_task(self, task: ActionTask) -> AdapterExecution: ...
     async def cancel_task(self, task: ActionTask) -> AdapterCancellation: ...
+    async def observe_task(self, task: ActionTask) -> AdapterObservation: ...
 ```
 
 Cancellation is two-phase and remains Runtime Core authoritative:
@@ -221,9 +222,22 @@ running
 
 A replayed cancellation request while the Task is still `cancelling` is UNKNOWN with respect to the external cancel effect and must not blindly call the adapter again. A reported observation cannot confirm cancellation.
 
-The remaining configure/stop/observe adapter operations are added with the Phase 3 liveliness/process-loss semantics that define their preconditions and evidence. V1 does not add empty speculative control methods.
+Process-loss handling is evidence-gated:
 
-V1 starts with `FakeAgentAdapter` only. Real Codex/Claude/OpenCode adapters remain out of scope until the kernel failure/liveness checkpoint passes.
+```text
+expired liveliness lease
+-> Supervisor calls observe_task
+-> lost=False: no state change
+-> lost=True: trusted agent-adapter / adapter.lost observation
+-> Runtime Core accepts running -> failed
+-> failed + transactional ResourceClaim/Lease release
+```
+
+Lease expiry alone is never terminal evidence. The loss observation must match the Task and its durable `incarnation_id`; reported text cannot commit failure.
+
+Configure/stop remain deferred until an owning V1 transition requires them. V1 does not add empty speculative control methods.
+
+V1 starts with `FakeAgentAdapter` only; its `disappear()` switch is used to prove the process-loss path. Real Codex/Claude/OpenCode adapters remain out of scope until the kernel failure/liveness checkpoint passes.
 
 ## First vertical slice
 

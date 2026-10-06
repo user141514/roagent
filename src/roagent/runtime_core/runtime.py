@@ -649,6 +649,117 @@ class RuntimeCore:
             effect=effect,
         )
 
+    def fail_task(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        evidence_observation_id: str,
+    ) -> CommandReceipt:
+        payload = {"evidence_observation_id": evidence_observation_id}
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            task_row = connection.execute(
+                "SELECT state, incarnation_id FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task_row is None:
+                raise TaskNotFoundError(task_id)
+            state = TaskState(task_row["state"])
+            if state is not TaskState.RUNNING:
+                raise InvalidTransitionError(
+                    f"cannot fail {task_id}: task state is {state.value}"
+                )
+
+            observation = connection.execute(
+                "SELECT classification, source, kind, subject_id, incarnation_id, value_json "
+                "FROM observations WHERE observation_id = ?",
+                (evidence_observation_id,),
+            ).fetchone()
+            if observation is None:
+                raise ObservationNotFoundError(evidence_observation_id)
+            value = json.loads(observation["value_json"])
+            if (
+                observation["classification"] != ObservationClass.OBSERVED.value
+                or observation["source"] != "agent-adapter"
+                or observation["kind"] != "adapter.lost"
+                or observation["subject_id"] != task_id
+                or observation["incarnation_id"] != task_row["incarnation_id"]
+                or value.get("lost") is not True
+            ):
+                raise EvidenceError(
+                    f"observation {evidence_observation_id} is not admissible loss evidence "
+                    f"for task {task_id}"
+                )
+
+            now = _utc_now()
+            connection.execute(
+                "UPDATE tasks SET state = ?, evidence_observation_id = ?, updated_at = ? "
+                "WHERE task_id = ?",
+                (
+                    TaskState.FAILED.value,
+                    evidence_observation_id,
+                    now,
+                    task_id,
+                ),
+            )
+
+            active_claims = connection.execute(
+                "SELECT claim_id, resource_id FROM resource_claims "
+                "WHERE owner_task_id = ? AND released_at IS NULL ORDER BY acquired_at",
+                (task_id,),
+            ).fetchall()
+            for claim in active_claims:
+                connection.execute(
+                    "UPDATE resource_claims SET released_at = ? WHERE claim_id = ?",
+                    (now, claim["claim_id"]),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="resource.claim.released",
+                    aggregate_type="resource",
+                    aggregate_id=claim["resource_id"],
+                    payload={
+                        "claim_id": claim["claim_id"],
+                        "owner_task_id": task_id,
+                    },
+                )
+
+            self._release_task_liveliness_leases(
+                connection,
+                command_id=command_id,
+                task_id=task_id,
+                released_at=now,
+            )
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.failed",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "from": state.value,
+                    "to": TaskState.FAILED.value,
+                    "evidence_observation_id": evidence_observation_id,
+                    "reason": "adapter_lost",
+                },
+            )
+            return {
+                "task_id": task_id,
+                "state": TaskState.FAILED.value,
+                "evidence_observation_id": evidence_observation_id,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.fail",
+            target_id=task_id,
+            payload=payload,
+            effect=effect,
+        )
+
     def get_task(self, task_id: str) -> ActionTask:
         row = self.__store.fetchone(
             "SELECT task_id, agent_id, title, state, incarnation_id, result_json, "
@@ -1150,6 +1261,25 @@ class RuntimeCore:
             value=value,
             incarnation_id=incarnation_id,
             required_state=TaskState.CANCELLING,
+        )
+
+    def _record_adapter_loss(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        incarnation_id: str,
+        lease_id: str,
+    ) -> CommandReceipt:
+        return self._record_observation(
+            command_id=command_id,
+            classification=ObservationClass.OBSERVED,
+            source="agent-adapter",
+            kind="adapter.lost",
+            subject_id=task_id,
+            value={"lost": True, "lease_id": lease_id},
+            incarnation_id=incarnation_id,
+            required_state=TaskState.RUNNING,
         )
 
     def _record_observation(

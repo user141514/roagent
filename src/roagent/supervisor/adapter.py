@@ -25,9 +25,17 @@ class AdapterCancellation:
     result: dict[str, Any]
 
 
+@dataclass(frozen=True, slots=True)
+class AdapterObservation:
+    lost: bool
+
+
 class AgentAdapter(Protocol):
     async def start_task(self, task: ActionTask) -> AdapterExecution:
         """Execute one task and return adapter-observed feedback/result."""
 
     async def cancel_task(self, task: ActionTask) -> AdapterCancellation:
         """Request cancellation of one active task execution."""
+
+    async def observe_task(self, task: ActionTask) -> AdapterObservation:
+        """Observe whether the active task execution has been lost."""

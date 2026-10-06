@@ -94,7 +94,7 @@ Cancellation is an explicit two-phase Runtime Core transition:
 - only trusted incarnation-bound `adapter.cancelled` evidence can commit cancelling -> cancelled,
 - terminal cancellation releases active ResourceClaims transactionally.
 
-The adapter contract gains `cancel_task` here. Configure/stop/observe stay deferred until Tasks 3.2/3.3 define the liveliness/process-loss semantics that make those operations meaningful; do not add speculative no-op methods.
+The adapter contract gains `cancel_task` here. Configure/stop stay deferred; `observe_task` is added only in Task 3.3 when process-loss semantics exist. Do not add speculative no-op methods.
 
 ### Task 3.2 — Liveliness lease ✅
 Introduce a durable Task-execution lease with:
@@ -107,8 +107,8 @@ Introduce a durable Task-execution lease with:
 
 Lease expiry is only a liveness fact in this task; Task 3.3 owns the process-loss observation and failsafe transition built on top of it.
 
-### Task 3.3 — Simulated process loss
-Fake adapter can disappear; Supervisor records explicit lost observation and executes conservative failsafe.
+### Task 3.3 — Simulated process loss ✅
+Fake adapter can explicitly disappear. On an expired liveliness lease, Supervisor performs one adapter observation. Only an explicit `lost=True` observation is converted into trusted, incarnation-bound `adapter.lost` evidence; lease expiry alone never fails a Task. Runtime Core accepts `running -> failed` only from that evidence and releases active ResourceClaims plus liveliness leases transactionally. Restart reconstruction preserves the failed terminal state and its evidence.
 
 ### Task 3.4 — Unknown external effect
 Prove timeout/uncertain result does not trigger blind duplicate effect.
