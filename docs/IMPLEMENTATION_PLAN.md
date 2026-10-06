@@ -204,8 +204,8 @@ Local Topic / Channel V1 is now an audited kernel primitive.
 
 Keep the existing single-owner architecture. Distributed transport remains deferred.
 
-### Task 7.1 — CLI + FastAPI Topic controls
-Expose only Runtime Core-owned Topic operations and projections: create Topic, subscribe/unsubscribe, publish, acknowledge delivery, inspect retained messages, pending deliveries and deadline status. Do not add a second message state owner or UI-local delivery truth.
+### Task 7.1 — CLI + FastAPI Topic controls ✅
+CLI and FastAPI now expose only Runtime Core-owned Topic operations and projections: create/show Topic, subscribe/unsubscribe, publish, inspect subscriptions and retained history, inspect deadline status and pending deliveries, and acknowledge delivery. Mutations retain durable `command_id` semantics, Topic/Subscription/Delivery not-found errors map through the existing domain error contract, and neither adapter stores message state or touches SQLite directly.
 
 ### Task 7.2 — Regenerate typed runtime client
 Regenerate the OpenAPI-derived TypeScript schema/client and keep the codegen freshness check authoritative.

@@ -98,6 +98,92 @@ def test_fastapi_adapter_maps_runtime_errors_without_exposing_internal_db(tmp_pa
         assert conflict.json()["detail"]["code"] == "CommandConflictError"
 
 
+def test_fastapi_topic_operator_flow_uses_runtime_core_semantics(tmp_path):
+    app = create_app(tmp_path / "runtime.sqlite3")
+    with TestClient(app) as client:
+        agent_id = client.post("/agents", json={"name": "subscriber"}).json()["result"]["agent_id"]
+
+        topic = client.post(
+            "/topics",
+            json={
+                "name": "review.verdict",
+                "payload_schema": "review.verdict/v1",
+                "reliability": "reliable",
+                "durability": "retained",
+                "history": "keep_all",
+                "depth": 10,
+            },
+        )
+        assert topic.status_code == 200
+        topic_id = topic.json()["result"]["topic_id"]
+
+        shown = client.get(f"/topics/{topic_id}")
+        assert shown.status_code == 200
+        assert shown.json()["policy"]["reliability"] == "reliable"
+
+        subscription = client.post(
+            f"/topics/{topic_id}/subscriptions",
+            json={"subscriber_agent_id": agent_id},
+        )
+        assert subscription.status_code == 200
+        subscription_id = subscription.json()["result"]["subscription_id"]
+
+        subscriptions = client.get(f"/topics/{topic_id}/subscriptions")
+        assert subscriptions.status_code == 200
+        assert [item["subscription_id"] for item in subscriptions.json()] == [subscription_id]
+
+        published = client.post(
+            f"/topics/{topic_id}/messages",
+            json={"payload": {"decision": "PASS"}},
+        )
+        assert published.status_code == 200
+        delivery_id = published.json()["result"]["delivery_ids"][0]
+
+        pending = client.get(f"/agents/{agent_id}/pending-topic-deliveries")
+        assert pending.status_code == 200
+        assert [item["delivery_id"] for item in pending.json()] == [delivery_id]
+
+        acknowledged = client.post(
+            f"/topic-deliveries/{delivery_id}/acknowledge",
+            json={"subscriber_agent_id": agent_id},
+        )
+        assert acknowledged.status_code == 200
+        assert acknowledged.json()["result"]["already_acknowledged"] is False
+
+        pending = client.get(f"/agents/{agent_id}/pending-topic-deliveries")
+        assert pending.json() == []
+
+        retained = client.get(f"/topics/{topic_id}/retained")
+        assert retained.status_code == 200
+        assert retained.json()[0]["payload"] == {"decision": "PASS"}
+
+        deadline = client.get(f"/topics/{topic_id}/deadline")
+        assert deadline.status_code == 200
+        assert deadline.json() == {"topic_id": topic_id, "missed": False}
+
+        removed = client.post(
+            f"/subscriptions/{subscription_id}/remove",
+            json={},
+        )
+        assert removed.status_code == 200
+        assert removed.json()["result"]["removed"] is True
+
+
+def test_fastapi_topic_not_found_errors_are_404(tmp_path):
+    app = create_app(tmp_path / "runtime.sqlite3")
+    with TestClient(app) as client:
+        missing_topic = client.get("/topics/topic_missing")
+        assert missing_topic.status_code == 404
+        assert missing_topic.json()["detail"]["code"] == "TopicNotFoundError"
+
+        missing_subscription = client.post(
+            "/subscriptions/sub_missing/remove",
+            json={},
+        )
+        assert missing_subscription.status_code == 404
+        assert missing_subscription.json()["detail"]["code"] == "SubscriptionNotFoundError"
+
+
 def test_openapi_has_no_direct_execution_or_terminal_evidence_routes(tmp_path):
     app = create_app(tmp_path / "runtime.sqlite3")
     paths = app.openapi()["paths"]

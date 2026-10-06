@@ -18,13 +18,25 @@ from .runtime_core.errors import (
     ResourceNotFoundError,
     RuntimeCoreError,
     RuntimeInvariantError,
+    SubscriptionNotFoundError,
     TaskNotFoundError,
+    TopicDeliveryNotFoundError,
+    TopicMessageNotFoundError,
+    TopicNotFoundError,
 )
 from .runtime_core.models import (
     ActionTask,
+    ChannelDurability,
+    ChannelHistory,
+    ChannelPolicy,
+    ChannelReliability,
     CommandReceipt,
     Event,
     LivelinessLease,
+    Topic,
+    TopicDelivery,
+    TopicMessage,
+    TopicSubscription,
 )
 from .runtime_core.runtime import RuntimeCore
 
@@ -51,6 +63,29 @@ class ResourceClaimRequest(CommandRequest):
     task_id: str
 
 
+class TopicCreateRequest(CommandRequest):
+    name: str
+    payload_schema: str
+    reliability: ChannelReliability
+    durability: ChannelDurability
+    history: ChannelHistory
+    depth: int
+    ttl_seconds: float | None = None
+    deadline_seconds: float | None = None
+
+
+class TopicSubscriptionCreateRequest(CommandRequest):
+    subscriber_agent_id: str
+
+
+class TopicPublishRequest(CommandRequest):
+    payload: dict[str, Any]
+
+
+class TopicDeliveryAckRequest(CommandRequest):
+    subscriber_agent_id: str
+
+
 class CommandReceiptView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -72,6 +107,61 @@ class TaskView(BaseModel):
     evidence_observation_id: str | None
     created_at: str
     updated_at: str
+
+
+class ChannelPolicyView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    reliability: ChannelReliability
+    durability: ChannelDurability
+    history: ChannelHistory
+    depth: int
+    ttl_seconds: float | None
+    deadline_seconds: float | None
+
+
+class TopicView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    topic_id: str
+    name: str
+    payload_schema: str
+    policy: ChannelPolicyView
+    created_at: str
+
+
+class TopicSubscriptionView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    subscription_id: str
+    topic_id: str
+    subscriber_agent_id: str
+    created_at: str
+    removed_at: str | None
+
+
+class TopicMessageView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    message_id: str
+    topic_id: str
+    payload: dict[str, Any]
+    published_at: str
+
+
+class TopicDeliveryView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    delivery_id: str
+    message_id: str
+    subscriber_agent_id: str
+    created_at: str
+    acknowledged_at: str | None
+
+
+class TopicDeadlineView(BaseModel):
+    topic_id: str
+    missed: bool
 
 
 class LeaseView(BaseModel):
@@ -112,6 +202,10 @@ _NOT_FOUND = (
     ResourceNotFoundError,
     LeaseNotFoundError,
     ObservationNotFoundError,
+    SubscriptionNotFoundError,
+    TopicDeliveryNotFoundError,
+    TopicMessageNotFoundError,
+    TopicNotFoundError,
 )
 
 
@@ -129,6 +223,22 @@ def _receipt(value: CommandReceipt) -> CommandReceiptView:
 
 def _task(value: ActionTask) -> TaskView:
     return TaskView.model_validate(value)
+
+
+def _topic(value: Topic) -> TopicView:
+    return TopicView.model_validate(value)
+
+
+def _subscription(value: TopicSubscription) -> TopicSubscriptionView:
+    return TopicSubscriptionView.model_validate(value)
+
+
+def _message(value: TopicMessage) -> TopicMessageView:
+    return TopicMessageView.model_validate(value)
+
+
+def _delivery(value: TopicDelivery) -> TopicDeliveryView:
+    return TopicDeliveryView.model_validate(value)
 
 
 def _lease(value: LivelinessLease) -> LeaseView:
@@ -228,6 +338,143 @@ def create_app(db_path: str | Path) -> FastAPI:
     @app.get("/tasks/{task_id}", response_model=TaskView)
     async def get_task(task_id: str, request: Request) -> TaskView:
         return _task(_runtime(request).get_task(task_id))
+
+    @app.post("/topics", response_model=CommandReceiptView)
+    async def create_topic(
+        body: TopicCreateRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        policy = ChannelPolicy(
+            reliability=body.reliability,
+            durability=body.durability,
+            history=body.history,
+            depth=body.depth,
+            ttl_seconds=body.ttl_seconds,
+            deadline_seconds=body.deadline_seconds,
+        )
+        return _receipt(
+            _runtime(request).create_topic(
+                command_id=_command_id(body.command_id),
+                name=body.name,
+                payload_schema=body.payload_schema,
+                policy=policy,
+            )
+        )
+
+    @app.get("/topics/{topic_id}", response_model=TopicView)
+    async def get_topic(topic_id: str, request: Request) -> TopicView:
+        return _topic(_runtime(request).get_topic(topic_id))
+
+    @app.post("/topics/{topic_id}/subscriptions", response_model=CommandReceiptView)
+    async def subscribe_topic(
+        topic_id: str,
+        body: TopicSubscriptionCreateRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        return _receipt(
+            _runtime(request).subscribe_topic(
+                command_id=_command_id(body.command_id),
+                topic_id=topic_id,
+                subscriber_agent_id=body.subscriber_agent_id,
+            )
+        )
+
+    @app.get(
+        "/topics/{topic_id}/subscriptions",
+        response_model=list[TopicSubscriptionView],
+    )
+    async def list_topic_subscriptions(
+        topic_id: str,
+        request: Request,
+        active_only: bool = True,
+    ) -> list[TopicSubscriptionView]:
+        return [
+            _subscription(item)
+            for item in _runtime(request).list_topic_subscriptions(
+                topic_id,
+                active_only=active_only,
+            )
+        ]
+
+    @app.post(
+        "/subscriptions/{subscription_id}/remove",
+        response_model=CommandReceiptView,
+    )
+    async def unsubscribe_topic(
+        subscription_id: str,
+        body: CommandRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        return _receipt(
+            _runtime(request).unsubscribe_topic(
+                command_id=_command_id(body.command_id),
+                subscription_id=subscription_id,
+            )
+        )
+
+    @app.post("/topics/{topic_id}/messages", response_model=CommandReceiptView)
+    async def publish_topic(
+        topic_id: str,
+        body: TopicPublishRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        return _receipt(
+            _runtime(request).publish_topic(
+                command_id=_command_id(body.command_id),
+                topic_id=topic_id,
+                payload=body.payload,
+            )
+        )
+
+    @app.get("/topics/{topic_id}/retained", response_model=list[TopicMessageView])
+    async def retained_topic_messages(
+        topic_id: str,
+        request: Request,
+    ) -> list[TopicMessageView]:
+        return [
+            _message(item)
+            for item in _runtime(request).list_retained_topic_messages(topic_id)
+        ]
+
+    @app.get("/topics/{topic_id}/deadline", response_model=TopicDeadlineView)
+    async def topic_deadline(
+        topic_id: str,
+        request: Request,
+    ) -> TopicDeadlineView:
+        return TopicDeadlineView(
+            topic_id=topic_id,
+            missed=_runtime(request).is_topic_deadline_missed(topic_id),
+        )
+
+    @app.get(
+        "/agents/{agent_id}/pending-topic-deliveries",
+        response_model=list[TopicDeliveryView],
+    )
+    async def pending_topic_deliveries(
+        agent_id: str,
+        request: Request,
+    ) -> list[TopicDeliveryView]:
+        return [
+            _delivery(item)
+            for item in _runtime(request).list_pending_topic_deliveries(agent_id)
+        ]
+
+    @app.post(
+        "/topic-deliveries/{delivery_id}/acknowledge",
+        response_model=CommandReceiptView,
+    )
+    async def acknowledge_topic_delivery(
+        delivery_id: str,
+        body: TopicDeliveryAckRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        return _receipt(
+            _runtime(request).acknowledge_topic_delivery(
+                command_id=_command_id(body.command_id),
+                delivery_id=delivery_id,
+                subscriber_agent_id=body.subscriber_agent_id,
+            )
+        )
 
     @app.post("/resources", response_model=CommandReceiptView)
     async def create_resource(

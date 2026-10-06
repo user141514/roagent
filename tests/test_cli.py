@@ -123,6 +123,145 @@ def test_cli_resource_claim_and_events_are_runtime_core_backed(tmp_path, capsys)
     assert "resource.claim.acquired" in event_types
 
 
+def test_cli_topic_operator_flow_is_runtime_core_backed(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+    agent_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "create",
+        "--name",
+        "subscriber",
+    )["result"]["agent_id"]
+
+    topic = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "create",
+        "--name",
+        "review.verdict",
+        "--payload-schema",
+        "review.verdict/v1",
+        "--reliability",
+        "reliable",
+        "--durability",
+        "retained",
+        "--history",
+        "keep_all",
+        "--depth",
+        "10",
+    )
+    topic_id = topic["result"]["topic_id"]
+
+    shown = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "show",
+        "--topic-id",
+        topic_id,
+    )
+    assert shown["topic_id"] == topic_id
+    assert shown["policy"]["reliability"] == "reliable"
+
+    subscription = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "subscribe",
+        "--topic-id",
+        topic_id,
+        "--agent-id",
+        agent_id,
+    )
+    subscription_id = subscription["result"]["subscription_id"]
+
+    published = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "publish",
+        "--topic-id",
+        topic_id,
+        "--payload-json",
+        '{"decision":"PASS"}',
+    )
+    delivery_id = published["result"]["delivery_ids"][0]
+
+    pending = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "delivery",
+        "pending",
+        "--agent-id",
+        agent_id,
+    )
+    assert [item["delivery_id"] for item in pending] == [delivery_id]
+
+    acknowledged = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "delivery",
+        "ack",
+        "--delivery-id",
+        delivery_id,
+        "--agent-id",
+        agent_id,
+    )
+    assert acknowledged["result"]["already_acknowledged"] is False
+
+    assert _run_cli(
+        capsys,
+        "--db",
+        db,
+        "delivery",
+        "pending",
+        "--agent-id",
+        agent_id,
+    ) == []
+
+    retained = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "retained",
+        "--topic-id",
+        topic_id,
+    )
+    assert retained[0]["payload"] == {"decision": "PASS"}
+
+    deadline = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "deadline",
+        "--topic-id",
+        topic_id,
+    )
+    assert deadline == {"missed": False, "topic_id": topic_id}
+
+    removed = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "unsubscribe",
+        "--subscription-id",
+        subscription_id,
+    )
+    assert removed["result"]["removed"] is True
+
+
 def test_cli_serve_delegates_to_uvicorn_without_owning_runtime_state(
     tmp_path,
     monkeypatch,

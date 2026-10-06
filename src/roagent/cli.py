@@ -10,11 +10,35 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from .runtime_core.models import (
+    ChannelDurability,
+    ChannelHistory,
+    ChannelPolicy,
+    ChannelReliability,
+)
 from .runtime_core.runtime import RuntimeCore
 
 
 def _command_id(value: str | None) -> str:
     return value or f"cli:{uuid4().hex}"
+
+
+def _parse_json_object(value: str) -> dict[str, Any]:
+    parsed = json.loads(value)
+    if not isinstance(parsed, dict):
+        raise ValueError("JSON payload must be an object")
+    return parsed
+
+
+def _channel_policy(args: argparse.Namespace) -> ChannelPolicy:
+    return ChannelPolicy(
+        reliability=ChannelReliability(args.reliability),
+        durability=ChannelDurability(args.durability),
+        history=ChannelHistory(args.history),
+        depth=args.depth,
+        ttl_seconds=args.ttl_seconds,
+        deadline_seconds=args.deadline_seconds,
+    )
 
 
 def _emit(value: Any) -> None:
@@ -75,6 +99,70 @@ def build_parser() -> argparse.ArgumentParser:
     lease_sub = lease.add_subparsers(dest="action", required=True)
     show_lease = lease_sub.add_parser("show")
     show_lease.add_argument("--lease-id", required=True)
+
+    topic = sub.add_parser("topic")
+    topic_sub = topic.add_subparsers(dest="action", required=True)
+
+    create_topic = topic_sub.add_parser("create")
+    create_topic.add_argument("--name", required=True)
+    create_topic.add_argument("--payload-schema", required=True)
+    create_topic.add_argument(
+        "--reliability",
+        choices=[item.value for item in ChannelReliability],
+        required=True,
+    )
+    create_topic.add_argument(
+        "--durability",
+        choices=[item.value for item in ChannelDurability],
+        required=True,
+    )
+    create_topic.add_argument(
+        "--history",
+        choices=[item.value for item in ChannelHistory],
+        required=True,
+    )
+    create_topic.add_argument("--depth", type=int, required=True)
+    create_topic.add_argument("--ttl-seconds", type=float)
+    create_topic.add_argument("--deadline-seconds", type=float)
+    create_topic.add_argument("--command-id")
+
+    show_topic = topic_sub.add_parser("show")
+    show_topic.add_argument("--topic-id", required=True)
+
+    subscribe_topic = topic_sub.add_parser("subscribe")
+    subscribe_topic.add_argument("--topic-id", required=True)
+    subscribe_topic.add_argument("--agent-id", required=True)
+    subscribe_topic.add_argument("--command-id")
+
+    unsubscribe_topic = topic_sub.add_parser("unsubscribe")
+    unsubscribe_topic.add_argument("--subscription-id", required=True)
+    unsubscribe_topic.add_argument("--command-id")
+
+    subscriptions = topic_sub.add_parser("subscriptions")
+    subscriptions.add_argument("--topic-id", required=True)
+    subscriptions.add_argument("--include-removed", action="store_true")
+
+    publish_topic = topic_sub.add_parser("publish")
+    publish_topic.add_argument("--topic-id", required=True)
+    publish_topic.add_argument("--payload-json", required=True)
+    publish_topic.add_argument("--command-id")
+
+    retained = topic_sub.add_parser("retained")
+    retained.add_argument("--topic-id", required=True)
+
+    deadline = topic_sub.add_parser("deadline")
+    deadline.add_argument("--topic-id", required=True)
+
+    delivery = sub.add_parser("delivery")
+    delivery_sub = delivery.add_subparsers(dest="action", required=True)
+
+    pending = delivery_sub.add_parser("pending")
+    pending.add_argument("--agent-id", required=True)
+
+    ack = delivery_sub.add_parser("ack")
+    ack.add_argument("--delivery-id", required=True)
+    ack.add_argument("--agent-id", required=True)
+    ack.add_argument("--command-id")
 
     events = sub.add_parser("events")
     events.add_argument("--aggregate-id")
@@ -145,6 +233,60 @@ def main(argv: list[str] | None = None) -> int:
                     command_id=_command_id(args.command_id),
                     resource_id=args.resource_id,
                     owner_task_id=args.task_id,
+                )
+            _emit(result)
+            return 0
+
+        if args.group == "topic":
+            if args.action == "create":
+                result = runtime.create_topic(
+                    command_id=_command_id(args.command_id),
+                    name=args.name,
+                    payload_schema=args.payload_schema,
+                    policy=_channel_policy(args),
+                )
+            elif args.action == "show":
+                result = runtime.get_topic(args.topic_id)
+            elif args.action == "subscribe":
+                result = runtime.subscribe_topic(
+                    command_id=_command_id(args.command_id),
+                    topic_id=args.topic_id,
+                    subscriber_agent_id=args.agent_id,
+                )
+            elif args.action == "unsubscribe":
+                result = runtime.unsubscribe_topic(
+                    command_id=_command_id(args.command_id),
+                    subscription_id=args.subscription_id,
+                )
+            elif args.action == "subscriptions":
+                result = runtime.list_topic_subscriptions(
+                    args.topic_id,
+                    active_only=not args.include_removed,
+                )
+            elif args.action == "publish":
+                result = runtime.publish_topic(
+                    command_id=_command_id(args.command_id),
+                    topic_id=args.topic_id,
+                    payload=_parse_json_object(args.payload_json),
+                )
+            elif args.action == "retained":
+                result = runtime.list_retained_topic_messages(args.topic_id)
+            else:
+                result = {
+                    "topic_id": args.topic_id,
+                    "missed": runtime.is_topic_deadline_missed(args.topic_id),
+                }
+            _emit(result)
+            return 0
+
+        if args.group == "delivery":
+            if args.action == "pending":
+                result = runtime.list_pending_topic_deliveries(args.agent_id)
+            else:
+                result = runtime.acknowledge_topic_delivery(
+                    command_id=_command_id(args.command_id),
+                    delivery_id=args.delivery_id,
+                    subscriber_agent_id=args.agent_id,
                 )
             _emit(result)
             return 0
