@@ -8,7 +8,7 @@ from roagent.runtime_core.errors import ExternalEffectUnknownError, RuntimeInvar
 from roagent.runtime_core.models import TaskState
 from roagent.runtime_core.runtime import RuntimeCore
 
-from .adapter import AdapterExecutionContext, AgentAdapter
+from .adapter import AdapterExecutionContext, AdapterStartRejected, AgentAdapter
 
 
 class Supervisor:
@@ -74,11 +74,27 @@ class Supervisor:
                 f"task {task_id} lease receipt has no lease_id"
             )
 
-        execution = await self._execute_with_liveliness(
-            context=context,
-            lease_id=lease_id,
-            incarnation_id=incarnation_id,
-        )
+        try:
+            execution = await self._execute_with_liveliness(
+                context=context,
+                lease_id=lease_id,
+                incarnation_id=incarnation_id,
+            )
+        except AdapterStartRejected as error:
+            observed = self._runtime._record_adapter_start_rejection(
+                command_id=(
+                    f"supervisor:{task_id}:start-rejected-observation:{incarnation_id}"
+                ),
+                task_id=task_id,
+                incarnation_id=incarnation_id,
+                reason=error.reason,
+            )
+            self._runtime.fail_task(
+                command_id=f"supervisor:{task_id}:fail-start-rejected:{incarnation_id}",
+                task_id=task_id,
+                evidence_observation_id=observed.result["observation_id"],
+            )
+            raise
         for index, feedback in enumerate(execution.feedback, start=1):
             self._runtime.record_task_feedback(
                 command_id=f"supervisor:{task_id}:feedback:{index}",

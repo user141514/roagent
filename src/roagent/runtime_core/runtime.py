@@ -1785,16 +1785,33 @@ class RuntimeCore:
             if observation is None:
                 raise ObservationNotFoundError(evidence_observation_id)
             value = json.loads(observation["value_json"])
-            if (
-                observation["classification"] != ObservationClass.OBSERVED.value
-                or observation["source"] != "agent-adapter"
-                or observation["kind"] != "adapter.lost"
-                or observation["subject_id"] != task_id
-                or observation["incarnation_id"] != task_row["incarnation_id"]
-                or value.get("lost") is not True
-            ):
+            binding_matches = (
+                observation["classification"] == ObservationClass.OBSERVED.value
+                and observation["source"] == "agent-adapter"
+                and observation["subject_id"] == task_id
+                and observation["incarnation_id"] == task_row["incarnation_id"]
+            )
+            kind = observation["kind"]
+            if kind == "adapter.lost":
+                admissible = binding_matches and value.get("lost") is True
+                failure_reason = "adapter_lost"
+            elif kind == "adapter.start_rejected":
+                reason = value.get("reason")
+                admissible = (
+                    binding_matches
+                    and value.get("rejected") is True
+                    and value.get("external_effect_started") is False
+                    and isinstance(reason, str)
+                    and bool(reason.strip())
+                )
+                failure_reason = "adapter_start_rejected"
+            else:
+                admissible = False
+                failure_reason = "inadmissible"
+
+            if not admissible:
                 raise EvidenceError(
-                    f"observation {evidence_observation_id} is not admissible loss evidence "
+                    f"observation {evidence_observation_id} is not admissible failure evidence "
                     f"for task {task_id}"
                 )
 
@@ -1849,7 +1866,7 @@ class RuntimeCore:
                     "from": state.value,
                     "to": TaskState.FAILED.value,
                     "evidence_observation_id": evidence_observation_id,
-                    "reason": "adapter_lost",
+                    "reason": failure_reason,
                 },
             )
             return {
@@ -2435,6 +2452,32 @@ class RuntimeCore:
             value=value,
             incarnation_id=incarnation_id,
             required_state=TaskState.CANCELLING,
+        )
+
+    def _record_adapter_start_rejection(
+        self,
+        *,
+        command_id: str,
+        task_id: str,
+        incarnation_id: str,
+        reason: str,
+    ) -> CommandReceipt:
+        normalized_reason = reason.strip()
+        if not normalized_reason:
+            raise ValueError("adapter start rejection reason must be non-empty")
+        return self._record_observation(
+            command_id=command_id,
+            classification=ObservationClass.OBSERVED,
+            source="agent-adapter",
+            kind="adapter.start_rejected",
+            subject_id=task_id,
+            value={
+                "rejected": True,
+                "external_effect_started": False,
+                "reason": normalized_reason,
+            },
+            incarnation_id=incarnation_id,
+            required_state=TaskState.RUNNING,
         )
 
     def _record_adapter_loss(

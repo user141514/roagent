@@ -576,7 +576,7 @@ This slice fixes the first execution-correctness gap exposed by preparing the
 Mission Control Task-creation flow: an adapter-proven local preflight rejection
 must not leave a Task falsely `running`.
 
-### Task 13.1 — Adapter rejection contract + Runtime evidence
+### Task 13.1 — Adapter rejection contract + Runtime evidence ✅
 
 Add provider-independent `AdapterStartRejected` and incarnation-bound observed
 `adapter.start_rejected` evidence.
@@ -587,7 +587,7 @@ Acceptance:
 - malformed/reported/wrong-incarnation evidence is inadmissible,
 - existing adapter.lost evidence remains unchanged.
 
-### Task 13.2 — Supervisor deterministic pre-dispatch failure closure
+### Task 13.2 — Supervisor deterministic pre-dispatch failure closure ✅
 
 Catch only `AdapterStartRejected` during run execution.
 

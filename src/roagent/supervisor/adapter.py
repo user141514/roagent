@@ -8,6 +8,17 @@ from typing import Any, Protocol
 from roagent.runtime_core.models import ActionTask, ResourceBinding
 
 
+class AdapterStartRejected(RuntimeError):
+    """The adapter proved that no external start effect was dispatched."""
+
+    def __init__(self, reason: str) -> None:
+        normalized = reason.strip()
+        if not normalized:
+            raise ValueError("AdapterStartRejected reason must be non-empty")
+        self.reason = normalized
+        super().__init__(normalized)
+
+
 @dataclass(frozen=True, slots=True)
 class AdapterFeedback:
     message: str
