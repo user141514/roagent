@@ -388,3 +388,75 @@ Independent audit evidence is recorded in `audits/CHECKPOINT_G_STATUS.md`.
 
 The V1.2 first-class Goal intent slice is accepted and complete at its
 stated boundary.
+
+## Phase 11 — V1.3 first-class Artifact references
+
+Authority: `docs/RUNTIME_V1_3_ARTIFACT_SPEC.md`.
+
+Artifact closes the remaining beginner-facing product object while preserving
+the existing separation between execution result, evidence, resource ownership
+and user-visible durable output references.
+
+### Task 11.1 — Schema V3 migration + Artifact persistence
+
+Add schema version 3 with durable Artifact references bound to existing Tasks.
+
+Acceptance:
+- new databases bootstrap directly at v3,
+- existing v2 databases migrate atomically to v3,
+- existing Goal/Task/runtime rows remain unchanged,
+- migration failure leaves the v2 database intact,
+- Artifact create/get are command/event backed and restart safe,
+- name/kind/locator are trimmed and non-empty.
+
+### Task 11.2 — Task→Artifact projection + lifecycle isolation
+
+Add Task→Artifact projection and explicitly prove Artifact state does not become
+execution or evidence state.
+
+Acceptance:
+- missing Task Artifact creation is rejected transactionally,
+- one Task may have many Artifacts,
+- Task→Artifact projection survives restart,
+- Artifact creation on pending Task leaves it pending,
+- Artifact creation on terminal Task leaves terminal state/result unchanged,
+- Artifact rows cannot satisfy terminal Task evidence gates,
+- Artifact registration does not mutate Goal, ResourceClaim, Lease, Topic or
+  Agent lifecycle state.
+
+### Task 11.3 — CLI + FastAPI + generated client
+
+Expose only Runtime Core Artifact reference commands/projections.
+
+Acceptance:
+- CLI supports Artifact create/show/task,
+- FastAPI exposes create/show/Task-artifact projection,
+- OpenAPI snapshot and generated TypeScript schema remain fresh,
+- no content upload/download, filesystem discovery or provenance surface leaks
+  in.
+
+### Task 11.4 — Minimal Runtime Inspector Artifact panel
+
+Add a compact Artifact panel using only the generated Runtime API.
+
+Acceptance:
+- register an Artifact reference for a Task,
+- inspect an Artifact,
+- list Artifacts belonging to a Task,
+- browser owns no Artifact registry or existence truth,
+- live localhost smoke proves the operator path.
+
+### Checkpoint H — V1.3 Artifact audit
+
+Run an independent read-only OMP audit.
+
+Audit must attack:
+- schema v2→v3 preservation and rollback,
+- duplicate Artifact command replay,
+- missing Task association,
+- Artifact-as-terminal-evidence bypass,
+- Task/Artifact/Resource ownership confusion,
+- UI/API direct persistence or duplicated truth,
+- file-store/provenance/workflow scope leakage.
+
+Do not accept Checkpoint H until executable gates and OMP review are green.
