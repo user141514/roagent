@@ -611,16 +611,38 @@ Acceptance:
   pre-dispatch rejection,
 - timeout/non-zero exit behavior is unchanged.
 
-### Checkpoint J — V1.5 execution-failure audit
+### Checkpoint J — V1.5 execution-failure audit ✅ PASS / ON_PLAN
 
-Run an independent read-only OMP audit.
+Independent OMP review found no correctness blocker and no plan drift.
 
-Audit must attack:
+Audit coverage included:
 - false conversion of UNKNOWN into deterministic failure,
-- adapter text directly mutating Task state,
-- stale/wrong-incarnation failure evidence,
+- adapter exception directly mutating Task state,
+- stale/wrong-incarnation/malformed failure evidence,
 - resource/lease release atomicity,
 - timeout regression or accidental retry,
+- duplicate/unknown process identity classification,
 - provider-specific exception leakage into Runtime Core.
 
-Do not accept Checkpoint J until executable gates and OMP review are green.
+Independent review evidence:
+- targeted execution boundary checks before review: **20 passed**,
+- full Python suite before review: **144 passed**,
+- Ruff: clean,
+- diff check: clean.
+
+The reviewer identified one non-blocking evidence gap: explicit malformed-value
+and wrong-incarnation start-rejected tests were missing. That gap was closed
+with test-only commit `4843c60`.
+
+Final executable evidence:
+- targeted execution boundary checks: **22 passed**,
+- full Python suite: **146 passed**,
+- Ruff: clean,
+- strict TypeScript typecheck: passed,
+- Vite production build: passed,
+- diff check: clean.
+
+Independent audit evidence is recorded in `audits/CHECKPOINT_J_STATUS.md`.
+
+The V1.5 proven pre-dispatch failure slice is accepted and complete at its
+stated boundary.
