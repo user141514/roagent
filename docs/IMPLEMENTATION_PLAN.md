@@ -707,3 +707,90 @@ Independent audit evidence is recorded in `audits/CHECKPOINT_K_STATUS.md`.
 
 The V1.6 canonical local worktree-ownership slice is accepted and complete at
 its stated boundary.
+
+## Phase 15 — V1.7 runnable Task provisioning
+
+Authority: `docs/RUNTIME_V1_7_TASK_PROVISIONING_SPEC.md`.
+
+This slice closes the first beginner-facing execution-preparation flow:
+Goal + Task instruction + local workspace becomes one durable runnable PENDING
+Task without requiring the user to manually create Agent/Resource/Claim state.
+
+### Task 15.1 — Pending Task abandonment
+
+Add an explicit Runtime Core `PENDING -> CANCELLED` abandon path for work that
+has never accepted an execution incarnation.
+
+Acceptance:
+- only PENDING Tasks may use the path,
+- no adapter evidence/cancellation is required,
+- active ResourceClaims release in the same transaction,
+- no active liveliness lease may be silently normalized,
+- terminal event reason is `abandoned_before_execution`,
+- command replay is idempotent,
+- RUNNING/CANCELLING cancellation semantics remain unchanged.
+
+### Task 15.2 — Atomic runnable-Task provisioning
+
+Add one Runtime Core `provision_task` command.
+
+Acceptance:
+- Goal + title + absolute local worktree path are accepted in one command,
+- optional explicit ACTIVE Agent is honored,
+- exactly one ACTIVE Agent is selected deterministically when no id is supplied,
+- zero-Agent first use bootstraps one runtime-managed `Local Agent`,
+- existing Agents with zero ACTIVE reject without implicit activation,
+- multiple ACTIVE Agents reject without hidden selection,
+- canonical worktree Resource is reused when it already exists,
+- V1.6 alias/relative ownership rules remain authoritative,
+- Task + Resource + Claim + default-Agent bootstrap are one transaction,
+- any failure leaves no partial new state/events,
+- command replay creates no duplicates,
+- provisioning never starts external execution.
+
+### Task 15.3 — CLI + FastAPI + generated client
+
+Expose only thin adapters for provisioning and pending abandonment.
+
+Acceptance:
+- FastAPI exposes `POST /tasks/provision` and
+  `POST /tasks/{task_id}/abandon`,
+- CLI exposes `task provision` and `task abandon`,
+- optional Agent selection remains advanced,
+- OpenAPI snapshot and generated TypeScript schema stay fresh,
+- existing Supervisor-owned `/run` path is unchanged.
+
+### Task 15.4 — Bilingual Mission Control Task flow
+
+Apply the independent bilingual/art-direction baseline preserved on
+`feat/bilingual-visual-v1` to the new Task flow.
+
+Acceptance:
+- normal form asks for Goal, Task instruction and workspace path,
+- normal one-ACTIVE-Agent flow does not expose Agent selection,
+- Agent ambiguity is surfaced under Advanced only,
+- provisioned PENDING Task shows read-only Agent/worktree binding plus Run and
+  Abandon,
+- core labels/actions use Chinese primary + concise English secondary text,
+- presentation state never becomes lifecycle/resource truth,
+- browser smoke proves provision -> browse -> abandon,
+- browser/API test with FakeAgentAdapter proves provision -> run,
+- desktop and narrow layouts preserve the Mission Control hierarchy.
+
+### Checkpoint L — V1.7 provisioning audit
+
+Run an independent read-only OMP audit.
+
+Audit must attack:
+- partial Task/Resource/Claim/Agent state after provisioning failure,
+- hidden Agent-selection policy or accidental user-Agent lifecycle ownership,
+- canonical worktree identity bypass,
+- command replay duplication,
+- PENDING abandon accidentally cancelling external work,
+- worktree claim leak after abandon,
+- UI/API compensation logic becoming a second authority,
+- regression of V1.5 UNKNOWN and V1.6 ownership semantics,
+- bilingual/visual work drifting into runtime semantics.
+
+Do not accept Checkpoint L until executable gates, real browser evidence and OMP
+review are green.
