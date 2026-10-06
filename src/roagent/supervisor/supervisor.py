@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from roagent.runtime_core.errors import ExternalEffectUnknownError, RuntimeInvariantError
 from roagent.runtime_core.models import TaskState
 from roagent.runtime_core.runtime import RuntimeCore
@@ -10,9 +12,26 @@ from .adapter import AdapterExecutionContext, AgentAdapter
 
 
 class Supervisor:
-    def __init__(self, *, runtime: RuntimeCore, adapter: AgentAdapter) -> None:
+    def __init__(
+        self,
+        *,
+        runtime: RuntimeCore,
+        adapter: AgentAdapter,
+        lease_ttl_seconds: float = 30.0,
+        lease_renew_interval_seconds: float = 10.0,
+    ) -> None:
+        if lease_ttl_seconds <= 0:
+            raise ValueError("lease_ttl_seconds must be positive")
+        if lease_renew_interval_seconds <= 0:
+            raise ValueError("lease_renew_interval_seconds must be positive")
+        if lease_renew_interval_seconds >= lease_ttl_seconds:
+            raise ValueError(
+                "lease_renew_interval_seconds must be smaller than lease_ttl_seconds"
+            )
         self._runtime = runtime
         self._adapter = adapter
+        self._lease_ttl_seconds = lease_ttl_seconds
+        self._lease_renew_interval_seconds = lease_renew_interval_seconds
 
     async def run_task(self, task_id: str) -> None:
         start = self._runtime.start_task(
@@ -42,8 +61,23 @@ class Supervisor:
             raise RuntimeInvariantError(
                 f"task {task_id} has invalid worktree execution binding"
             )
-        execution = await self._adapter.start_task(
-            AdapterExecutionContext(task=task, worktree=worktree)
+        context = AdapterExecutionContext(task=task, worktree=worktree)
+        lease = self._runtime.acquire_liveliness_lease(
+            command_id=f"supervisor:{task_id}:lease-acquire",
+            task_id=task_id,
+            holder_id="agent-adapter",
+            ttl_seconds=self._lease_ttl_seconds,
+        )
+        lease_id = lease.result["lease_id"]
+        if not isinstance(lease_id, str) or not lease_id:
+            raise RuntimeInvariantError(
+                f"task {task_id} lease receipt has no lease_id"
+            )
+
+        execution = await self._execute_with_liveliness(
+            context=context,
+            lease_id=lease_id,
+            incarnation_id=incarnation_id,
         )
         for index, feedback in enumerate(execution.feedback, start=1):
             self._runtime.record_task_feedback(
@@ -65,6 +99,47 @@ class Supervisor:
             task_id=task_id,
             evidence_observation_id=observed.result["observation_id"],
         )
+
+    async def _execute_with_liveliness(
+        self,
+        *,
+        context: AdapterExecutionContext,
+        lease_id: str,
+        incarnation_id: str,
+    ):
+        execution_task = asyncio.create_task(self._adapter.start_task(context))
+        renewal_index = 0
+
+        while True:
+            done, _ = await asyncio.wait(
+                {execution_task},
+                timeout=self._lease_renew_interval_seconds,
+            )
+            if done:
+                return await execution_task
+
+            try:
+                observation = await self._adapter.observe_task(context.task)
+            except Exception:
+                continue
+            if observation.lost or not observation.alive:
+                continue
+
+            renewal_index += 1
+            try:
+                self._runtime.renew_liveliness_lease(
+                    command_id=(
+                        f"supervisor:{context.task.task_id}:lease-renew:{renewal_index}"
+                    ),
+                    lease_id=lease_id,
+                    holder_id="agent-adapter",
+                    incarnation_id=incarnation_id,
+                    ttl_seconds=self._lease_ttl_seconds,
+                )
+            except Exception:
+                # Liveliness renewal must never create a second control path that
+                # interrupts or retries the already-dispatched external effect.
+                continue
 
     async def cancel_task(self, task_id: str) -> None:
         request = self._runtime.request_task_cancellation(

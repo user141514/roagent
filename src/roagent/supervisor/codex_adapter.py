@@ -1,4 +1,4 @@
-"""Codex CLI adapter for one-shot Task start/result execution."""
+"""Codex CLI adapter for one Task execution bound to a Runtime Core worktree."""
 
 from __future__ import annotations
 
@@ -6,9 +6,19 @@ import asyncio
 import json
 import os
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from .adapter import AdapterExecution, AdapterExecutionContext, AdapterFeedback
+from roagent.runtime_core.models import ActionTask
+
+from .adapter import (
+    AdapterCancellation,
+    AdapterExecution,
+    AdapterExecutionContext,
+    AdapterFeedback,
+    AdapterObservation,
+)
 
 
 class CodexExecutionError(RuntimeError):
@@ -19,12 +29,32 @@ class CodexProtocolError(RuntimeError):
     """Codex JSONL output did not contain one complete, usable turn."""
 
 
+class CodexProcessUnknownError(RuntimeError):
+    """This adapter process cannot prove the Task's subprocess identity."""
+
+
+@dataclass(slots=True)
+class _ProcessRecord:
+    process: Any
+    cancel_requested: bool = False
+    lost: bool = False
+
+
 def _default_codex_command() -> str:
     if os.name == "nt":
         executable = shutil.which("codex.exe")
         if executable:
             return executable
     return shutil.which("codex") or "codex"
+
+
+def _process_key(task: ActionTask) -> tuple[str, str]:
+    incarnation_id = task.incarnation_id
+    if not isinstance(incarnation_id, str) or not incarnation_id:
+        raise CodexExecutionError(
+            f"task {task.task_id} has no durable incarnation_id"
+        )
+    return task.task_id, incarnation_id
 
 
 def _parse_jsonl(stdout: str) -> AdapterExecution:
@@ -92,10 +122,19 @@ def _parse_jsonl(stdout: str) -> AdapterExecution:
 
 
 class CodexExecAdapter:
-    """Execute one ActionTask with Codex exec JSONL in its bound worktree."""
+    """Execute Codex in the authoritative worktree and track its live subprocess."""
 
-    def __init__(self, *, codex_command: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        codex_command: str | None = None,
+        cancel_timeout_seconds: float = 10.0,
+    ) -> None:
+        if cancel_timeout_seconds <= 0:
+            raise ValueError("cancel_timeout_seconds must be positive")
         self._codex_command = codex_command or _default_codex_command()
+        self._cancel_timeout_seconds = cancel_timeout_seconds
+        self._processes: dict[tuple[str, str], _ProcessRecord] = {}
 
     async def start_task(
         self,
@@ -108,6 +147,12 @@ class CodexExecAdapter:
         if context.worktree.kind != "worktree":
             raise CodexExecutionError(
                 f"unsupported execution resource kind: {context.worktree.kind}"
+            )
+
+        key = _process_key(context.task)
+        if key in self._processes:
+            raise CodexExecutionError(
+                f"task {context.task.task_id} already has a Codex process record"
             )
 
         worktree = Path(context.worktree.locator)
@@ -133,14 +178,71 @@ class CodexExecAdapter:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
+        record = _ProcessRecord(process=process)
+        self._processes[key] = record
+
         stdout_bytes, stderr_bytes = await process.communicate()
         stdout = stdout_bytes.decode("utf-8", errors="replace")
         stderr = stderr_bytes.decode("utf-8", errors="replace").strip()
+        returncode = process.returncode
+        if returncode is None:
+            returncode = await process.wait()
 
-        if process.returncode != 0:
+        if returncode != 0:
+            if not record.cancel_requested:
+                record.lost = True
             detail = stderr or stdout[-2000:] or "no process output"
             raise CodexExecutionError(
-                f"codex exec exited with status {process.returncode}: {detail[:2000]}"
+                f"codex exec exited with status {returncode}: {detail[:2000]}"
             )
 
         return _parse_jsonl(stdout)
+
+    async def cancel_task(self, task: ActionTask) -> AdapterCancellation:
+        key = _process_key(task)
+        record = self._processes.get(key)
+        if record is None:
+            raise CodexProcessUnknownError(
+                f"no Codex process record for task {task.task_id}/{key[1]}"
+            )
+
+        process = record.process
+        if process.returncode is not None:
+            raise CodexProcessUnknownError(
+                f"Codex process for task {task.task_id} already exited"
+            )
+
+        record.cancel_requested = True
+        try:
+            process.terminate()
+        except ProcessLookupError as error:
+            raise CodexProcessUnknownError(
+                f"Codex process for task {task.task_id} disappeared before termination"
+            ) from error
+
+        try:
+            await asyncio.wait_for(
+                process.wait(),
+                timeout=self._cancel_timeout_seconds,
+            )
+        except TimeoutError as error:
+            raise TimeoutError(
+                f"timed out waiting for Codex task {task.task_id} to cancel"
+            ) from error
+
+        return AdapterCancellation(result={"cancelled": True})
+
+    async def observe_task(self, task: ActionTask) -> AdapterObservation:
+        key = _process_key(task)
+        record = self._processes.get(key)
+        if record is None:
+            return AdapterObservation(lost=False, alive=False)
+
+        returncode = record.process.returncode
+        if returncode is None:
+            return AdapterObservation(lost=False, alive=True)
+        if record.cancel_requested:
+            return AdapterObservation(lost=False, alive=False)
+        if record.lost or returncode != 0:
+            return AdapterObservation(lost=True, alive=False)
+        return AdapterObservation(lost=False, alive=False)

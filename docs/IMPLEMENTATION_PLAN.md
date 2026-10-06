@@ -161,8 +161,10 @@ Runtime Core now enforces at most one active `worktree` ResourceClaim per Task, 
 ### Task 5.2 — Adapter execution context + Codex exec start/result ✅
 Supervisor now constructs an explicit `AdapterExecutionContext` from the started ActionTask plus Runtime Core's authoritative single-worktree binding and passes only that context into `AgentAdapter.start_task`. `CodexExecAdapter` runs `codex exec --json --ephemeral --sandbox workspace-write` in that bound worktree, accepts the current Codex JSONL contract including transient error/reconnect events, requires a final `agent_message` plus `turn.completed`, and normalizes provider output into generic feedback/result data. Provider event/session types do not enter Runtime Core.
 
-### Task 5.3 — Codex cancel/observe + process registry + lease renewal
-Bind one live subprocess to Task incarnation, support conservative cancellation and explicit loss observation, and renew the existing liveliness lease while the process is proven alive.
+### Task 5.3 — Codex cancel/observe + process registry + lease renewal ✅
+`CodexExecAdapter` now keeps a provider-local registry keyed by `task_id + incarnation_id` for the subprocess it actually spawned. `observe_task` is intentionally three-state through `AdapterObservation`: `alive=True` means this process is currently proven live, `lost=True` means an unexpected exit is proven, and both false means UNKNOWN. A missing registry entry is UNKNOWN, never fabricated loss. Cancellation terminates only the matching live subprocess and waits for an explicit exit receipt; timeout remains conservative UNKNOWN.
+
+Supervisor acquires the existing liveliness lease for each accepted execution and renews it only after `observe_task` returns `alive=True`. UNKNOWN or loss never extends the lease. Existing Runtime Core terminal transitions still release ResourceClaims and leases transactionally.
 
 ### Task 5.4 — Real Codex vertical smoke
 Run one bounded real Codex execution in a disposable worktree/resource and prove start -> result evidence -> terminal state -> ownership release -> restart reconstruction.

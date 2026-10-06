@@ -34,6 +34,7 @@ class AdapterCancellation:
 @dataclass(frozen=True, slots=True)
 class AdapterObservation:
     lost: bool
+    alive: bool = False
 
 
 class AgentAdapter(Protocol):

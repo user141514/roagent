@@ -233,22 +233,21 @@ A replayed cancellation request while the Task is still `cancelling` is UNKNOWN 
 
 Start and cancel dispatch share the same external-effect fence. Runtime Core persists the accepting command and Task transition before invoking the adapter. If adapter dispatch later times out or loses transport, retrying the same Supervisor operation replays the durable command; while the Task remains non-terminal, Supervisor raises `ExternalEffectUnknownError` instead of invoking the external effect again. ResourceClaims remain held until reconciliation proves a terminal outcome.
 
-Process-loss handling is evidence-gated:
+Process/liveliness observation is deliberately three-state:
 
 ```text
-expired liveliness lease
--> Supervisor calls observe_task
--> lost=False: no state change
--> lost=True: trusted agent-adapter / adapter.lost observation
--> Runtime Core accepts running -> failed
--> failed + transactional ResourceClaim/Lease release
+alive=True,  lost=False  -> this adapter proves the current subprocess is live
+alive=False, lost=True   -> this adapter proves the subprocess exited unexpectedly
+alive=False, lost=False  -> UNKNOWN; do not renew and do not fail the Task
 ```
 
-Lease expiry alone is never terminal evidence. The loss observation must match the Task and its durable `incarnation_id`; reported text cannot commit failure.
+The provider-local process registry is keyed by `task_id + incarnation_id` and is only an observation aid; it is not durable Runtime Core state. A missing registry entry after restart therefore yields UNKNOWN rather than fabricated loss.
+
+Supervisor acquires a liveliness lease for each newly accepted execution and renews it only after an `alive=True` observation. Lease expiry alone is never terminal evidence. After expiry, an explicit `lost=True` observation can be recorded as trusted `agent-adapter / adapter.lost` evidence; that evidence must match the Task and its durable `incarnation_id` before Runtime Core accepts `running -> failed`. Reported text cannot commit failure.
 
 Configure/stop remain deferred until an owning V1 transition requires them. V1 does not add empty speculative control methods.
 
-The first real provider adapter is `CodexExecAdapter`. It runs `codex exec --json --ephemeral --sandbox workspace-write -C <bound-worktree> <task-title>` and normalizes provider JSONL into generic `AdapterFeedback` plus `{"text": ...}` result data. Provider thread ids, raw event types, usage payloads and provider lifecycle state are not written into Runtime Core. Cancellation, process tracking and lease renewal remain Task 5.3 work.
+The first real provider adapter is `CodexExecAdapter`. It runs `codex exec --json --ephemeral --sandbox workspace-write -C <bound-worktree> <task-title>` and normalizes provider JSONL into generic `AdapterFeedback` plus `{"text": ...}` result data. Provider thread ids, raw event types, usage payloads and provider lifecycle state are not written into Runtime Core. The adapter tracks only its own live subprocesses in memory, cancels only the matching Task incarnation, and exposes conservative alive/lost/UNKNOWN observations to Supervisor.
 
 ## First vertical slice
 

@@ -40,4 +40,4 @@ class FakeAgentAdapter:
         return AdapterCancellation(result=dict(self._cancel_result))
 
     async def observe_task(self, task: ActionTask) -> AdapterObservation:
-        return AdapterObservation(lost=self._lost)
+        return AdapterObservation(lost=self._lost, alive=not self._lost)
