@@ -146,7 +146,7 @@ A thin FastAPI transport adapter now exposes the same safe operator surface as t
 ### Task 4.3 — OpenAPI-generated TypeScript client ✅
 FastAPI's live OpenAPI schema is exported deterministically to `frontend/openapi.json`; `openapi-typescript` generates `src/runtime-client/schema.d.ts`, and `openapi-fetch` supplies a thin typed client. The generated schema is bound to the exact OpenAPI snapshot with a SHA-256 header, and pytest checks both schema freshness and that direct execution/terminal-evidence routes remain absent. TypeScript is compiled in strict/no-emit mode.
 
-### Task 4.4 — Minimal browser inspector
-Pending.
+### Task 4.4 — Minimal browser inspector ✅
+A read-only React/Vite inspector uses only the generated OpenAPI client. It exposes Runtime health, Task lookup and event-history lookup; there are no mutation controls. Vite dev/preview proxies the read-only API paths to the local Runtime API on `127.0.0.1:8000`. `roagent serve` starts the FastAPI adapter through uvicorn without adding a new state owner. Production build and strict TypeScript checks are required acceptance evidence.
 
 No polished Mission Control UI until runtime semantics are stable.

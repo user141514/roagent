@@ -123,6 +123,35 @@ def test_cli_resource_claim_and_events_are_runtime_core_backed(tmp_path, capsys)
     assert "resource.claim.acquired" in event_types
 
 
+def test_cli_serve_delegates_to_uvicorn_without_owning_runtime_state(
+    tmp_path,
+    monkeypatch,
+):
+    calls = []
+
+    def fake_run(app, *, host, port):
+        calls.append((app, host, port))
+
+    monkeypatch.setattr("uvicorn.run", fake_run)
+
+    code = main([
+        "--db",
+        str(tmp_path / "runtime.sqlite3"),
+        "serve",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8765",
+    ])
+
+    assert code == 0
+    assert len(calls) == 1
+    app, host, port = calls[0]
+    assert app.title == "RoAgent Runtime API"
+    assert host == "127.0.0.1"
+    assert port == 8765
+
+
 def test_cli_does_not_expose_task_execution_or_terminal_evidence_commands(tmp_path):
     db = str(tmp_path / "runtime.sqlite3")
 

@@ -9,6 +9,7 @@ description = "Robotics-inspired runtime and control plane for software agents"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.142.2",
+    "uvicorn>=0.54.0",
 ]
 
 [project.scripts]

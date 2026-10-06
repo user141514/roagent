@@ -79,11 +79,27 @@ def build_parser() -> argparse.ArgumentParser:
     events = sub.add_parser("events")
     events.add_argument("--aggregate-id")
 
+    serve = sub.add_parser("serve")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.group == "serve":
+        import uvicorn
+
+        from .api import create_app
+
+        uvicorn.run(
+            create_app(args.db),
+            host=args.host,
+            port=args.port,
+        )
+        return 0
 
     with RuntimeCore(args.db) as runtime:
         if args.group == "agent":
