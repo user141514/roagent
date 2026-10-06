@@ -41,6 +41,65 @@ def test_fastapi_adapter_builds_objects_and_returns_structured_state(tmp_path):
         assert shown.json()["title"] == "api task"
 
 
+def test_fastapi_inventory_routes_expose_runtime_core_projections(tmp_path):
+    app = create_app(tmp_path / "runtime.sqlite3")
+    with TestClient(app) as client:
+        agent_id = client.post(
+            "/agents",
+            json={"name": "inventory worker"},
+        ).json()["result"]["agent_id"]
+        client.post(f"/agents/{agent_id}/configure", json={})
+        client.post(f"/agents/{agent_id}/activate", json={})
+
+        task_id = client.post(
+            "/tasks",
+            json={"agent_id": agent_id, "title": "inventory task"},
+        ).json()["result"]["task_id"]
+
+        artifact_id = client.post(
+            "/artifacts",
+            json={
+                "task_id": task_id,
+                "name": "inventory.txt",
+                "kind": "file",
+                "locator": "E:/outputs/inventory.txt",
+            },
+        ).json()["result"]["artifact_id"]
+
+        topic_id = client.post(
+            "/topics",
+            json={
+                "name": "inventory.topic",
+                "payload_schema": "inventory.topic/v1",
+                "reliability": "reliable",
+                "durability": "retained",
+                "history": "keep_all",
+                "depth": 10,
+            },
+        ).json()["result"]["topic_id"]
+
+        agents = client.get("/agents")
+        assert agents.status_code == 200
+        assert [item["agent_id"] for item in agents.json()] == [agent_id]
+
+        agent = client.get(f"/agents/{agent_id}")
+        assert agent.status_code == 200
+        assert agent.json()["name"] == "inventory worker"
+        assert agent.json()["state"] == "active"
+
+        tasks = client.get("/tasks")
+        assert tasks.status_code == 200
+        assert [item["task_id"] for item in tasks.json()] == [task_id]
+
+        artifacts = client.get("/artifacts")
+        assert artifacts.status_code == 200
+        assert [item["artifact_id"] for item in artifacts.json()] == [artifact_id]
+
+        topics = client.get("/topics")
+        assert topics.status_code == 200
+        assert [item["topic_id"] for item in topics.json()] == [topic_id]
+
+
 def test_fastapi_adapter_resource_claim_events_and_command_replay(tmp_path):
     app = create_app(tmp_path / "runtime.sqlite3")
     with TestClient(app) as client:

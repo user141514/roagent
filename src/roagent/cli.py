@@ -71,6 +71,10 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--agent-id", required=True)
         command.add_argument("--command-id")
 
+    show_agent = agent_sub.add_parser("show")
+    show_agent.add_argument("--agent-id", required=True)
+    agent_sub.add_parser("list")
+
     task = sub.add_parser("task")
     task_sub = task.add_subparsers(dest="action", required=True)
 
@@ -82,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     show_task = task_sub.add_parser("show")
     show_task.add_argument("--task-id", required=True)
+    task_sub.add_parser("list")
 
     reconcile_task = task_sub.add_parser("reconcile")
     reconcile_task.add_argument("--task-id", required=True)
@@ -122,6 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     show_artifact = artifact_sub.add_parser("show")
     show_artifact.add_argument("--artifact-id", required=True)
+    artifact_sub.add_parser("list")
 
     task_artifacts = artifact_sub.add_parser("task")
     task_artifacts.add_argument("--task-id", required=True)
@@ -172,6 +178,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     show_topic = topic_sub.add_parser("show")
     show_topic.add_argument("--topic-id", required=True)
+    topic_sub.add_parser("list")
 
     subscribe_topic = topic_sub.add_parser("subscribe")
     subscribe_topic.add_argument("--topic-id", required=True)
@@ -245,11 +252,15 @@ def main(argv: list[str] | None = None) -> int:
                     command_id=_command_id(args.command_id),
                     agent_id=args.agent_id,
                 )
-            else:
+            elif args.action == "activate":
                 result = runtime.activate_agent(
                     command_id=_command_id(args.command_id),
                     agent_id=args.agent_id,
                 )
+            elif args.action == "show":
+                result = runtime.get_agent(args.agent_id)
+            else:
+                result = runtime.list_agents()
             _emit(result)
             return 0
 
@@ -269,8 +280,10 @@ def main(argv: list[str] | None = None) -> int:
                     external_effect_quiescent=args.confirm_external_quiescent,
                     reason=args.reason,
                 )
-            else:
+            elif args.action == "show":
                 result = runtime.get_task(args.task_id)
+            else:
+                result = runtime.list_tasks()
             _emit(result)
             return 0
 
@@ -301,6 +314,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             elif args.action == "show":
                 result = runtime.get_artifact(args.artifact_id)
+            elif args.action == "list":
+                result = runtime.list_artifacts()
             else:
                 result = runtime.list_task_artifacts(args.task_id)
             _emit(result)
@@ -332,6 +347,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             elif args.action == "show":
                 result = runtime.get_topic(args.topic_id)
+            elif args.action == "list":
+                result = runtime.list_topics()
             elif args.action == "subscribe":
                 result = runtime.subscribe_topic(
                     command_id=_command_id(args.command_id),

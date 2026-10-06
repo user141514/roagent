@@ -25,6 +25,39 @@
         "title": "AgentCreateRequest",
         "type": "object"
       },
+      "AgentView": {
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_id",
+          "name",
+          "state",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AgentView",
+        "type": "object"
+      },
       "ArtifactCreateRequest": {
         "properties": {
           "command_id": {
@@ -998,6 +1031,26 @@
   "openapi": "3.1.0",
   "paths": {
     "/agents": {
+      "get": {
+        "operationId": "list_agents_agents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentView"
+                  },
+                  "title": "Response List Agents Agents Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Agents"
+      },
       "post": {
         "operationId": "create_agent_agents_post",
         "requestBody": {
@@ -1033,6 +1086,45 @@
           }
         },
         "summary": "Create Agent"
+      }
+    },
+    "/agents/{agent_id}": {
+      "get": {
+        "operationId": "get_agent_agents__agent_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Agent"
       }
     },
     "/agents/{agent_id}/activate": {
@@ -1177,6 +1269,26 @@
       }
     },
     "/artifacts": {
+      "get": {
+        "operationId": "list_artifacts_artifacts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArtifactView"
+                  },
+                  "title": "Response List Artifacts Artifacts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Artifacts"
+      },
       "post": {
         "operationId": "create_artifact_artifacts_post",
         "requestBody": {
@@ -1637,6 +1749,26 @@
       }
     },
     "/tasks": {
+      "get": {
+        "operationId": "list_tasks_tasks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskView"
+                  },
+                  "title": "Response List Tasks Tasks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tasks"
+      },
       "post": {
         "operationId": "create_task_tasks_post",
         "requestBody": {
@@ -1933,6 +2065,26 @@
       }
     },
     "/topics": {
+      "get": {
+        "operationId": "list_topics_topics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TopicView"
+                  },
+                  "title": "Response List Topics Topics Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Topics"
+      },
       "post": {
         "operationId": "create_topic_topics_post",
         "requestBody": {

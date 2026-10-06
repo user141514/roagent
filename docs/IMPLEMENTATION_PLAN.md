@@ -519,7 +519,7 @@ Acceptance:
 - restart returns the same projections,
 - existing lifecycle/mutation behavior is unchanged.
 
-### Task 12.2 — CLI + FastAPI + generated client
+### Task 12.2 — CLI + FastAPI + generated client ✅
 
 Expose only the Runtime Core inventory projections.
 

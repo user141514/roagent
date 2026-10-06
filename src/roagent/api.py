@@ -37,6 +37,7 @@ from .runtime_core.models import (
     Event,
     Goal,
     LivelinessLease,
+    ManagedAgent,
     Topic,
     TopicDelivery,
     TopicMessage,
@@ -119,6 +120,16 @@ class CommandReceiptView(BaseModel):
     status: str
     replayed: bool
     result: dict[str, Any]
+
+
+class AgentView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    agent_id: str
+    name: str
+    state: str
+    created_at: str
+    updated_at: str
 
 
 class GoalView(BaseModel):
@@ -270,6 +281,10 @@ def _receipt(value: CommandReceipt) -> CommandReceiptView:
     return CommandReceiptView.model_validate(value)
 
 
+def _agent(value: ManagedAgent) -> AgentView:
+    return AgentView.model_validate(value)
+
+
 def _goal(value: Goal) -> GoalView:
     return GoalView.model_validate(value)
 
@@ -351,6 +366,10 @@ def create_app(
         runtime = _runtime(request)
         return HealthView(ready=True, schema_version=runtime.schema_version)
 
+    @app.get("/agents", response_model=list[AgentView])
+    async def list_agents(request: Request) -> list[AgentView]:
+        return [_agent(item) for item in _runtime(request).list_agents()]
+
     @app.post("/agents", response_model=CommandReceiptView)
     async def create_agent(
         body: AgentCreateRequest,
@@ -362,6 +381,10 @@ def create_app(
                 name=body.name,
             )
         )
+
+    @app.get("/agents/{agent_id}", response_model=AgentView)
+    async def get_agent(agent_id: str, request: Request) -> AgentView:
+        return _agent(_runtime(request).get_agent(agent_id))
 
     @app.post("/agents/{agent_id}/configure", response_model=CommandReceiptView)
     async def configure_agent(
@@ -414,6 +437,10 @@ def create_app(
     async def list_goal_tasks(goal_id: str, request: Request) -> list[TaskView]:
         return [_task(item) for item in _runtime(request).list_goal_tasks(goal_id)]
 
+    @app.get("/artifacts", response_model=list[ArtifactView])
+    async def list_artifacts(request: Request) -> list[ArtifactView]:
+        return [_artifact(item) for item in _runtime(request).list_artifacts()]
+
     @app.post("/artifacts", response_model=CommandReceiptView)
     async def create_artifact(
         body: ArtifactCreateRequest,
@@ -436,6 +463,10 @@ def create_app(
     @app.get("/tasks/{task_id}/artifacts", response_model=list[ArtifactView])
     async def list_task_artifacts(task_id: str, request: Request) -> list[ArtifactView]:
         return [_artifact(item) for item in _runtime(request).list_task_artifacts(task_id)]
+
+    @app.get("/tasks", response_model=list[TaskView])
+    async def list_tasks(request: Request) -> list[TaskView]:
+        return [_task(item) for item in _runtime(request).list_tasks()]
 
     @app.post("/tasks", response_model=CommandReceiptView)
     async def create_task(
@@ -482,6 +513,10 @@ def create_app(
             reason=body.reason,
         )
         return _task(runtime.get_task(task_id))
+
+    @app.get("/topics", response_model=list[TopicView])
+    async def list_topics(request: Request) -> list[TopicView]:
+        return [_topic(item) for item in _runtime(request).list_topics()]
 
     @app.post("/topics", response_model=CommandReceiptView)
     async def create_topic(

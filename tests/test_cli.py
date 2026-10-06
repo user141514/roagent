@@ -61,6 +61,94 @@ def test_cli_can_build_minimal_runtime_objects_and_inspect_task(tmp_path, capsys
     assert shown["title"] == "inspect me"
 
 
+def test_cli_inventory_commands_are_runtime_core_backed(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+
+    agent_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "create",
+        "--name",
+        "inventory worker",
+    )["result"]["agent_id"]
+    _run_cli(capsys, "--db", db, "agent", "configure", "--agent-id", agent_id)
+    _run_cli(capsys, "--db", db, "agent", "activate", "--agent-id", agent_id)
+
+    task_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "create",
+        "--agent-id",
+        agent_id,
+        "--title",
+        "inventory task",
+    )["result"]["task_id"]
+
+    artifact_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "artifact",
+        "create",
+        "--task-id",
+        task_id,
+        "--name",
+        "inventory.txt",
+        "--kind",
+        "file",
+        "--locator",
+        "E:/outputs/inventory.txt",
+    )["result"]["artifact_id"]
+
+    topic_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "topic",
+        "create",
+        "--name",
+        "inventory.topic",
+        "--payload-schema",
+        "inventory.topic/v1",
+        "--reliability",
+        "reliable",
+        "--durability",
+        "retained",
+        "--history",
+        "keep_all",
+        "--depth",
+        "10",
+    )["result"]["topic_id"]
+
+    agent = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "show",
+        "--agent-id",
+        agent_id,
+    )
+    assert agent["name"] == "inventory worker"
+    assert agent["state"] == "active"
+
+    agents = _run_cli(capsys, "--db", db, "agent", "list")
+    assert [item["agent_id"] for item in agents] == [agent_id]
+
+    tasks = _run_cli(capsys, "--db", db, "task", "list")
+    assert [item["task_id"] for item in tasks] == [task_id]
+
+    artifacts = _run_cli(capsys, "--db", db, "artifact", "list")
+    assert [item["artifact_id"] for item in artifacts] == [artifact_id]
+
+    topics = _run_cli(capsys, "--db", db, "topic", "list")
+    assert [item["topic_id"] for item in topics] == [topic_id]
+
+
 def test_cli_goal_operator_flow_is_runtime_core_backed(tmp_path, capsys):
     db = str(tmp_path / "runtime.sqlite3")
 
