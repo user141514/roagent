@@ -39,6 +39,8 @@ export function App() {
   const [task, setTask] = useState<TaskView | null>(null);
   const [taskError, setTaskError] = useState("");
   const [taskActionMessage, setTaskActionMessage] = useState("");
+  const [reconcileReason, setReconcileReason] = useState("");
+  const [reconcileConfirmed, setReconcileConfirmed] = useState(false);
 
   const [aggregateId, setAggregateId] = useState("");
   const [events, setEvents] = useState<EventView[]>([]);
@@ -101,6 +103,8 @@ export function App() {
       return;
     }
     setTask(data ?? null);
+    setReconcileReason("");
+    setReconcileConfirmed(false);
   }
 
   async function runTask() {
@@ -139,6 +143,67 @@ export function App() {
     }
     setTask(data ?? null);
     setTaskActionMessage("Cancel request completed.");
+  }
+
+  async function reconcileTask(event: FormEvent) {
+    event.preventDefault();
+    if (!task) {
+      return;
+    }
+
+    if (
+      (task.state !== "running" && task.state !== "cancelling") ||
+      !task.incarnation_id
+    ) {
+      setTaskError("Only a running or cancelling task with an active incarnation can be reconciled.");
+      return;
+    }
+
+    const reason = reconcileReason.trim();
+    if (!reconcileConfirmed) {
+      setTaskError("Confirm that the external effect is quiescent before reconciling.");
+      return;
+    }
+    if (!reason) {
+      setTaskError("Enter why the external effect is known to be quiescent.");
+      return;
+    }
+
+    setTaskError("");
+    setTaskActionMessage("Reconciliation request in progress.");
+
+    const { data, error } = await client.POST("/tasks/{task_id}/reconcile", {
+      params: { path: { task_id: task.task_id } },
+      body: {
+        incarnation_id: task.incarnation_id,
+        external_effect_quiescent: true,
+        reason,
+      },
+    });
+    if (error) {
+      setTaskError(errorText(error));
+      setTaskActionMessage("");
+      return;
+    }
+
+    const refreshed = await client.GET("/tasks/{task_id}", {
+      params: { path: { task_id: task.task_id } },
+    });
+    if (refreshed.error) {
+      setTask(data ?? null);
+      setTaskError(
+        `Reconciliation was accepted, but authoritative refresh failed: ${errorText(
+          refreshed.error,
+        )}`,
+      );
+      setTaskActionMessage("");
+      return;
+    }
+
+    setTask(refreshed.data ?? data ?? null);
+    setReconcileReason("");
+    setReconcileConfirmed(false);
+    setTaskActionMessage("Reconciliation completed and authoritative task state refreshed.");
   }
 
   async function loadEvents(event: FormEvent) {
@@ -399,6 +464,43 @@ export function App() {
                 Cancel task
               </button>
             </div>
+            {(task.state === "running" || task.state === "cancelling") &&
+            task.incarnation_id ? (
+              <form className="reconcile-panel" onSubmit={reconcileTask}>
+                <div>
+                  <strong>Recover stranded execution</strong>
+                  <p className="hint">
+                    Current state: <code>{task.state}</code>. Incarnation:{" "}
+                    <code>{task.incarnation_id}</code>. This cannot mark a task
+                    succeeded.
+                  </p>
+                </div>
+                <input
+                  aria-label="Reconciliation reason"
+                  value={reconcileReason}
+                  onChange={(event) => setReconcileReason(event.target.value)}
+                  placeholder="Why is the external process known to be stopped?"
+                />
+                <label className="confirmation">
+                  <input
+                    type="checkbox"
+                    checked={reconcileConfirmed}
+                    onChange={(event) =>
+                      setReconcileConfirmed(event.target.checked)
+                    }
+                  />
+                  I independently verified that the external effect is
+                  quiescent and will no longer mutate the claimed resource.
+                </label>
+                <button
+                  className="danger"
+                  type="submit"
+                  disabled={!reconcileConfirmed || !reconcileReason.trim()}
+                >
+                  Reconcile stranded task
+                </button>
+              </form>
+            ) : null}
             <JsonBlock value={task} />
           </>
         ) : null}

@@ -277,7 +277,7 @@ Acceptance:
 - OpenAPI describes the bounded recovery request,
 - CLI requires an explicit quiescence-confirmation flag.
 
-### Task 9.3 — Runtime Inspector reconciliation control
+### Task 9.3 — Runtime Inspector reconciliation control ✅
 
 Add a deliberate recovery action to the existing Task inspector. Display the
 current state and incarnation, require explicit confirmation, submit the
