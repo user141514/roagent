@@ -19,6 +19,10 @@ from .runtime_core.store import SCHEMA_VERSION
 
 DEFAULT_RUNTIME_URL = "http://127.0.0.1:8000/"
 DEFAULT_READY_TIMEOUT_SECONDS = 20.0
+DEFAULT_OPTIONAL_SERVICE_TIMEOUT_SECONDS = 5.0
+WATCHDOG_HEALTH_URL = "http://127.0.0.1:9235/health"
+SIDECAR_HEALTH_URL = "http://127.0.0.1:7337/healthz"
+RELAY_VERSION_URL = "http://127.0.0.1:9224/json/version"
 
 
 class RuntimeProbeState(StrEnum):
@@ -34,11 +38,18 @@ class RuntimeProbe:
 
 
 @dataclass(frozen=True)
+class ServiceProbe:
+    ready: bool
+    detail: str | None = None
+
+
+@dataclass(frozen=True)
 class LaunchResult:
     ok: bool
     started_runtime: bool = False
     busy: bool = False
     error: str | None = None
+    warnings: tuple[str, ...] = ()
 
 
 class LauncherLock:
@@ -122,6 +133,11 @@ def _fetch_health(url: str, timeout: float = 1.0) -> object:
         return json.loads(response.read().decode("utf-8"))
 
 
+def _fetch_text(url: str, timeout: float = 1.0) -> str:
+    with urlopen(url, timeout=timeout) as response:  # noqa: S310 - loopback URL is fixed by caller.
+        return response.read().decode("utf-8")
+
+
 def probe_runtime(
     runtime_url: str = DEFAULT_RUNTIME_URL,
     *,
@@ -157,6 +173,149 @@ def probe_runtime(
         RuntimeProbeState.OCCUPIED,
         f"unexpected health payload: {payload!r}",
     )
+
+
+def probe_mission_control(
+    runtime_url: str = DEFAULT_RUNTIME_URL,
+    *,
+    fetch_text: Callable[[str], str] = _fetch_text,
+) -> ServiceProbe:
+    root_url = runtime_url.rstrip("/") + "/"
+    try:
+        body = fetch_text(root_url)
+    except Exception as error:
+        return ServiceProbe(False, str(error))
+
+    if (
+        "<title>RoAgent 任务控制台 · Mission Control</title>" in body
+        and 'id="root"' in body
+    ):
+        return ServiceProbe(True)
+    return ServiceProbe(False, "Mission Control root is not the built RoAgent UI")
+
+
+def probe_watchdog(
+    *,
+    fetch_json: Callable[[str], object] = _fetch_health,
+) -> ServiceProbe:
+    try:
+        payload = fetch_json(WATCHDOG_HEALTH_URL)
+    except Exception as error:
+        return ServiceProbe(False, str(error))
+    if isinstance(payload, dict) and payload.get("ready") is True:
+        return ServiceProbe(True)
+    return ServiceProbe(False, f"unexpected health payload: {payload!r}")
+
+
+def probe_sidecar(
+    *,
+    fetch_json: Callable[[str], object] = _fetch_health,
+) -> ServiceProbe:
+    try:
+        payload = fetch_json(SIDECAR_HEALTH_URL)
+    except Exception as error:
+        return ServiceProbe(False, str(error))
+    if isinstance(payload, dict) and payload.get("ok") is True:
+        return ServiceProbe(True)
+    return ServiceProbe(False, f"unexpected health payload: {payload!r}")
+
+
+def probe_relay(
+    *,
+    fetch_json: Callable[[str], object] = _fetch_health,
+) -> ServiceProbe:
+    try:
+        payload = fetch_json(RELAY_VERSION_URL)
+    except Exception as error:
+        return ServiceProbe(False, str(error))
+    if not isinstance(payload, dict) or not isinstance(payload.get("Browser"), str):
+        return ServiceProbe(False, f"unexpected version payload: {payload!r}")
+
+    relay_protocol = payload.get("ompRelayDiscardedTabsProtocol")
+    extension_protocol = payload.get("ompExtensionDiscardedTabsProtocol")
+    if (
+        relay_protocol is not None
+        and extension_protocol is not None
+        and str(relay_protocol) != str(extension_protocol)
+    ):
+        return ServiceProbe(
+            False,
+            f"relay/extension protocol mismatch ({relay_protocol} != {extension_protocol})",
+        )
+    return ServiceProbe(True)
+
+
+def start_watchdog_silently(
+    *,
+    runtime_root: str | Path | None = None,
+    popen: Callable[..., Any] = subprocess.Popen,
+) -> Any:
+    root = Path(runtime_root) if runtime_root is not None else _local_appdata() / "chat-watchdog"
+    launcher = root / "start-current-watchdog.cmd"
+    if not launcher.is_file():
+        raise FileNotFoundError(f"Watchdog silent launcher not found: {launcher}")
+
+    command = [
+        os.environ.get("COMSPEC", "cmd.exe"),
+        "/d",
+        "/c",
+        str(launcher),
+    ]
+    creationflags = 0
+    if os.name == "nt":
+        creationflags = (
+            getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    return popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=creationflags,
+        close_fds=True,
+    )
+
+
+def prepare_local_services(
+    *,
+    watchdog_probe: Callable[[], ServiceProbe] = probe_watchdog,
+    sidecar_probe: Callable[[], ServiceProbe] = probe_sidecar,
+    relay_probe: Callable[[], ServiceProbe] = probe_relay,
+    start_watchdog: Callable[[], Any] = start_watchdog_silently,
+    wait_timeout_seconds: float = DEFAULT_OPTIONAL_SERVICE_TIMEOUT_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[str, ...]:
+    warnings: list[str] = []
+
+    watchdog = watchdog_probe()
+    if not watchdog.ready:
+        try:
+            start_watchdog()
+        except Exception as error:
+            warnings.append(f"Watchdog unavailable: {error}")
+        else:
+            deadline = clock() + wait_timeout_seconds
+            while True:
+                watchdog = watchdog_probe()
+                if watchdog.ready:
+                    break
+                if clock() >= deadline:
+                    detail = watchdog.detail or "health check did not become ready"
+                    warnings.append(f"Watchdog unavailable: {detail}")
+                    break
+                sleep(0.25)
+
+    sidecar = sidecar_probe()
+    if not sidecar.ready:
+        warnings.append(f"Sidecar degraded: {sidecar.detail or 'health check failed'}")
+
+    relay = relay_probe()
+    if not relay.ready:
+        warnings.append(f"Browser Relay degraded: {relay.detail or 'health check failed'}")
+
+    return tuple(warnings)
 
 
 def _launcher_dir() -> Path:
@@ -230,6 +389,20 @@ def _show_error(message: str) -> None:
     print(f"RoAgent Launcher: {message}", file=sys.stderr)
 
 
+def _show_warning(message: str) -> None:
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(  # type: ignore[attr-defined]
+            None,
+            message,
+            "RoAgent Launcher",
+            0x30,
+        )
+        return
+    print(f"RoAgent Launcher warning: {message}", file=sys.stderr)
+
+
 def launch_runtime(
     *,
     repo_root: str | Path,
@@ -239,8 +412,11 @@ def launch_runtime(
     lock_factory: Callable[[], Any] | None = None,
     probe: Callable[[str], RuntimeProbe] | None = None,
     spawn: Callable[[Path, Path, Path], Any] | None = None,
+    ui_probe: Callable[[str], ServiceProbe] | None = None,
+    before_open: Callable[[], tuple[str, ...]] | None = None,
     open_browser: Callable[[str], object] | None = None,
     show_error: Callable[[str], None] | None = None,
+    show_warning: Callable[[str], None] | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> LaunchResult:
@@ -256,11 +432,48 @@ def launch_runtime(
     start_runtime = spawn or spawn_runtime
     browser_open = open_browser or _open_browser
     display_error = show_error or _show_error
+    display_warning = show_warning or _show_warning
     port = urlsplit(runtime_url).port or 8000
 
     def fail(message: str, *, started: bool = False) -> LaunchResult:
         display_error(message)
         return LaunchResult(ok=False, started_runtime=started, error=message)
+
+    def open_ready_runtime(*, started: bool) -> LaunchResult:
+        if ui_probe is not None:
+            try:
+                ui = ui_probe(runtime_url)
+            except Exception as error:
+                return fail(
+                    f"RoAgent Runtime is ready, but Mission Control UI check failed: {error}",
+                    started=started,
+                )
+            if not ui.ready:
+                return fail(
+                    "RoAgent Runtime is ready, but Mission Control is unavailable: "
+                    f"{ui.detail or 'UI readiness check failed'}",
+                    started=started,
+                )
+
+        warnings: tuple[str, ...] = ()
+        if before_open is not None:
+            try:
+                warnings = tuple(before_open())
+            except Exception as error:
+                warnings = (f"Local service check failed: {error}",)
+
+        if browser_open(runtime_url) is False:
+            return fail(
+                "RoAgent Runtime is ready, but Mission Control could not be opened.",
+                started=started,
+            )
+        if warnings:
+            display_warning("\n".join(warnings))
+        return LaunchResult(
+            ok=True,
+            started_runtime=started,
+            warnings=warnings,
+        )
 
     with make_lock() as acquired:
         if not acquired:
@@ -268,9 +481,7 @@ def launch_runtime(
 
         initial = runtime_probe(runtime_url)
         if initial.state is RuntimeProbeState.READY:
-            if browser_open(runtime_url) is False:
-                return fail("RoAgent Runtime is ready, but Mission Control could not be opened.")
-            return LaunchResult(ok=True)
+            return open_ready_runtime(started=False)
 
         if initial.state is RuntimeProbeState.OCCUPIED:
             detail = initial.detail or "health check failed"
@@ -295,12 +506,7 @@ def launch_runtime(
 
             current = runtime_probe(runtime_url)
             if current.state is RuntimeProbeState.READY:
-                if browser_open(runtime_url) is False:
-                    return fail(
-                        "RoAgent Runtime is ready, but Mission Control could not be opened.",
-                        started=True,
-                    )
-                return LaunchResult(ok=True, started_runtime=True)
+                return open_ready_runtime(started=True)
 
             if current.state is RuntimeProbeState.OCCUPIED:
                 detail = current.detail or "health check failed"

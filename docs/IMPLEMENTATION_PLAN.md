@@ -910,7 +910,7 @@ Acceptance:
 - repeated/concurrent launcher invocation creates no duplicate Runtime,
 - fatal failures are visible despite `pythonw.exe` execution.
 
-### Task 17.3 — Watchdog-aware desktop shortcut
+### Task 17.3 — Watchdog-aware desktop shortcut ✅
 
 Reuse the existing Watchdog health endpoint and silent launcher, observe Sidecar
 and browser-relay dependencies, and install an actual Desktop `RoAgent.lnk`.

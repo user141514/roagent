@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from contextlib import contextmanager
 
 import pytest
@@ -9,8 +10,13 @@ from roagent.launcher import (
     LauncherLock,
     RuntimeProbe,
     RuntimeProbeState,
+    ServiceProbe,
     launch_runtime,
+    prepare_local_services,
+    probe_mission_control,
+    probe_relay,
     probe_runtime,
+    start_watchdog_silently,
 )
 
 
@@ -216,3 +222,153 @@ def test_launch_reports_background_runtime_exit_before_readiness(tmp_path):
     assert result.ok is False
     assert result.started_runtime is True
     assert errors == ["RoAgent Runtime exited before becoming ready (exit code 7)."]
+
+
+def test_prepare_local_services_reuses_healthy_watchdog_without_start():
+    starts: list[str] = []
+
+    warnings = prepare_local_services(
+        watchdog_probe=lambda: ServiceProbe(True),
+        sidecar_probe=lambda: ServiceProbe(True),
+        relay_probe=lambda: ServiceProbe(True),
+        start_watchdog=lambda: starts.append("start"),
+    )
+
+    assert warnings == ()
+    assert starts == []
+
+
+def test_prepare_local_services_starts_watchdog_once_then_only_polls_health():
+    starts: list[str] = []
+    states = iter([
+        ServiceProbe(False, "down"),
+        ServiceProbe(False, "starting"),
+        ServiceProbe(True),
+    ])
+
+    warnings = prepare_local_services(
+        watchdog_probe=lambda: next(states),
+        sidecar_probe=lambda: ServiceProbe(True),
+        relay_probe=lambda: ServiceProbe(True),
+        start_watchdog=lambda: starts.append("start"),
+        sleep=lambda _seconds: None,
+        clock=lambda: 0.0,
+    )
+
+    assert warnings == ()
+    assert starts == ["start"]
+
+
+def test_prepare_local_services_warns_when_optional_services_are_degraded():
+    warnings = prepare_local_services(
+        watchdog_probe=lambda: ServiceProbe(False, "watchdog down"),
+        sidecar_probe=lambda: ServiceProbe(False, "sidecar down"),
+        relay_probe=lambda: ServiceProbe(False, "relay mismatch"),
+        start_watchdog=lambda: (_ for _ in ()).throw(OSError("cannot start")),
+    )
+
+    assert warnings == (
+        "Watchdog unavailable: cannot start",
+        "Sidecar degraded: sidecar down",
+        "Browser Relay degraded: relay mismatch",
+    )
+
+
+def test_probe_mission_control_requires_built_roagent_page():
+    ready = probe_mission_control(
+        "http://127.0.0.1:8000/",
+        fetch_text=lambda _url: (
+            '<html><head><title>RoAgent 任务控制台 · Mission Control</title></head>'
+            '<body><div id="root"></div></body></html>'
+        ),
+    )
+    missing = probe_mission_control(
+        "http://127.0.0.1:8000/",
+        fetch_text=lambda _url: '{"detail":"Not Found"}',
+    )
+
+    assert ready == ServiceProbe(True)
+    assert missing.ready is False
+
+
+def test_launch_rejects_ready_runtime_without_mission_control_ui(tmp_path):
+    events: list[str] = []
+
+    result = launch_runtime(
+        repo_root=tmp_path,
+        db_path=tmp_path / "runtime.sqlite3",
+        lock_factory=lambda: _lock(True),
+        probe=lambda _url: RuntimeProbe(RuntimeProbeState.READY, None),
+        ui_probe=lambda _url: ServiceProbe(False, "Mission Control root returned 404"),
+        spawn=lambda *_args: (_ for _ in ()).throw(AssertionError("must not spawn")),
+        before_open=lambda: (_ for _ in ()).throw(AssertionError("must not prepare services")),
+        open_browser=lambda _url: events.append("open"),
+        show_error=lambda message: events.append(f"error:{message}"),
+    )
+
+    assert result.ok is False
+    assert result.started_runtime is False
+    assert events == [
+        "error:RoAgent Runtime is ready, but Mission Control is unavailable: "
+        "Mission Control root returned 404"
+    ]
+
+
+def test_probe_relay_rejects_extension_protocol_mismatch():
+    result = probe_relay(
+        fetch_json=lambda _url: {
+            "Browser": "Chrome/154",
+            "ompRelayDiscardedTabsProtocol": "1",
+            "ompExtensionDiscardedTabsProtocol": "0",
+        }
+    )
+
+    assert result.ready is False
+    assert result.detail == "relay/extension protocol mismatch (1 != 0)"
+
+
+def test_launch_opens_mission_control_before_showing_optional_service_warning(tmp_path):
+    events: list[str] = []
+
+    result = launch_runtime(
+        repo_root=tmp_path,
+        db_path=tmp_path / "runtime.sqlite3",
+        lock_factory=lambda: _lock(True),
+        probe=lambda _url: RuntimeProbe(RuntimeProbeState.READY, None),
+        spawn=lambda *_args: (_ for _ in ()).throw(AssertionError("must not spawn")),
+        before_open=lambda: ("Watchdog unavailable",),
+        open_browser=lambda _url: events.append("open"),
+        show_error=lambda message: events.append(f"error:{message}"),
+        show_warning=lambda message: events.append(f"warning:{message}"),
+    )
+
+    assert result.ok is True
+    assert result.warnings == ("Watchdog unavailable",)
+    assert events == ["open", "warning:Watchdog unavailable"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows hidden Watchdog launcher")
+def test_start_watchdog_silently_uses_create_no_window(tmp_path, monkeypatch):
+    runtime_root = tmp_path / "chat-watchdog"
+    runtime_root.mkdir()
+    launcher = runtime_root / "start-current-watchdog.cmd"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    calls = []
+
+    def fake_popen(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return _Process()
+
+    monkeypatch.setenv("COMSPEC", r"C:\Windows\System32\cmd.exe")
+
+    start_watchdog_silently(runtime_root=runtime_root, popen=fake_popen)
+
+    assert len(calls) == 1
+    argv, kwargs = calls[0]
+    assert argv == [
+        r"C:\Windows\System32\cmd.exe",
+        "/d",
+        "/c",
+        str(launcher),
+    ]
+    assert kwargs["creationflags"] & subprocess.CREATE_NO_WINDOW

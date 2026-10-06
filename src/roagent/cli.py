@@ -256,9 +256,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.group == "launch":
-        from .launcher import launch_runtime
+        from .launcher import (
+            launch_runtime,
+            prepare_local_services,
+            probe_mission_control,
+        )
 
-        result = launch_runtime(repo_root=args.repo_root, db_path=args.db)
+        result = launch_runtime(
+            repo_root=args.repo_root,
+            db_path=args.db,
+            ui_probe=probe_mission_control,
+            before_open=prepare_local_services,
+        )
         return 0 if result.ok else 2
 
     with RuntimeCore(args.db) as runtime:

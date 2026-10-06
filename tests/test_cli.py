@@ -707,8 +707,8 @@ def test_cli_serve_can_pass_built_ui_directory_to_fastapi(tmp_path, monkeypatch)
 def test_cli_launch_delegates_to_launcher_without_owning_runtime_state(tmp_path, monkeypatch):
     calls = []
 
-    def fake_launch_runtime(*, repo_root, db_path):
-        calls.append((repo_root, db_path))
+    def fake_launch_runtime(*, repo_root, db_path, ui_probe, before_open):
+        calls.append((repo_root, db_path, ui_probe, before_open))
         return LaunchResult(ok=True, started_runtime=True)
 
     monkeypatch.setattr("roagent.launcher.launch_runtime", fake_launch_runtime)
@@ -723,7 +723,12 @@ def test_cli_launch_delegates_to_launcher_without_owning_runtime_state(tmp_path,
     ])
 
     assert code == 0
-    assert calls == [(tmp_path, db_path)]
+    assert len(calls) == 1
+    repo_root, called_db_path, ui_probe, before_open = calls[0]
+    assert repo_root == tmp_path
+    assert called_db_path == db_path
+    assert ui_probe.__name__ == "probe_mission_control"
+    assert before_open.__name__ == "prepare_local_services"
 
 
 def test_cli_launch_returns_failure_when_launcher_fails(tmp_path, monkeypatch):
