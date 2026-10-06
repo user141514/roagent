@@ -646,3 +646,50 @@ Independent audit evidence is recorded in `audits/CHECKPOINT_J_STATUS.md`.
 
 The V1.5 proven pre-dispatch failure slice is accepted and complete at its
 stated boundary.
+
+## Phase 14 — V1.6 canonical worktree ownership
+
+Authority: `docs/RUNTIME_V1_6_WORKTREE_IDENTITY_SPEC.md`.
+
+This slice closes a physical-resource identity hole discovered before adding
+user-facing runnable-Task provisioning: equivalent local path strings must not
+create independently claimable ownership domains for one real worktree.
+
+### Task 14.1 — Canonical worktree claim identity
+
+Add a private local canonicalization helper used only by Runtime Core claim
+acceptance.
+
+Acceptance:
+- separator aliases canonicalize to one ownership key,
+- `.` / `..` aliases canonicalize,
+- platform case normalization is applied,
+- missing final paths remain representable,
+- non-worktree Resource kinds retain exact identity behavior.
+
+### Task 14.2 — Alias-aware exclusive claim gate
+
+Reject a worktree claim when any active claimed worktree resolves to the same
+canonical local identity.
+
+Acceptance:
+- check runs inside the same Runtime Core write transaction as claim insertion,
+- conflict raises `ResourceConflictError`,
+- alias-conflict rejection creates no claim/event side effect,
+- existing exact-resource and one-worktree-per-Task gates remain unchanged,
+- distinct worktrees remain independently claimable,
+- restart preserves exclusivity.
+
+### Checkpoint K — V1.6 worktree-identity audit
+
+Run an independent read-only OMP audit.
+
+Audit must attack:
+- same physical worktree double-owned through path aliases,
+- canonicalization outside Runtime Core becoming a second authority,
+- TOCTOU/concurrency holes between alias check and claim insertion,
+- accidental canonicalization of non-worktree Resource kinds,
+- restart divergence,
+- scope drift into Resource migration/deduplication or remote identity.
+
+Do not accept Checkpoint K until executable gates and OMP review are green.
