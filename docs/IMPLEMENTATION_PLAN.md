@@ -820,7 +820,7 @@ Mission Control requirement across all beginner-facing workspaces without
 changing Runtime Core, FastAPI contracts, lifecycle state, resource ownership or
 execution semantics.
 
-### Task 16.1 — Consolidate bilingual frontend copy
+### Task 16.1 — Consolidate bilingual frontend copy ✅
 
 Move remaining beginner-facing Overview / Goals / Artifacts / Channels / Events /
 Inspector strings into the bilingual copy layer.
@@ -833,7 +833,7 @@ Acceptance:
 - local validation/error copy is bilingual,
 - business components do not add a second runtime state owner.
 
-### Task 16.2 — Art-directed workspace composition
+### Task 16.2 — Art-directed workspace composition ✅
 
 Bring the remaining workspaces up to the same product-quality visual language as
 the V1.7 Task flow.
@@ -848,7 +848,7 @@ Acceptance:
 - list/detail density remains suitable for real operation,
 - no change to Runtime API behavior or data ownership.
 
-### Task 16.3 — Whole-Mission-Control browser QA
+### Task 16.3 — Whole-Mission-Control browser QA ✅
 
 Run real localhost browser visual QA for all six workspaces.
 
@@ -860,6 +860,9 @@ Acceptance:
 - no Vite error overlay,
 - browser console/runtime issues are zero,
 - all existing product actions remain reachable.
+
+Real-browser evidence is recorded in
+`audits/PHASE16_MISSION_CONTROL_BILINGUAL_QA.md`.
 
 ### Checkpoint M — presentation-only bilingual visual audit
 

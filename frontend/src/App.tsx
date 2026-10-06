@@ -4,7 +4,20 @@ import { BilingualLabel } from "./components/bilingual-label";
 import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { createRuntimeClient } from "./runtime-client/client";
 import type { components } from "./runtime-client/schema";
-import { bilingualAria, taskCopy, taskStateCopy } from "./ui-copy";
+import {
+  artifactCopy,
+  bilingualAria,
+  bilingualText,
+  channelCopy,
+  eventCopy,
+  goalCopy,
+  inspectorCopy,
+  overviewCopy,
+  shellCopy,
+  taskCopy,
+  taskStateCopy,
+  validationCopy,
+} from "./ui-copy";
 
 type AgentView = components["schemas"]["AgentView"];
 type GoalView = components["schemas"]["GoalView"];
@@ -33,7 +46,7 @@ function errorText(error: unknown) {
 function parseObjectJson(value: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(value);
   if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") {
-    throw new Error("Payload must be a JSON object.");
+    throw new Error(bilingualText(validationCopy.payloadObject));
   }
   return parsed as Record<string, unknown>;
 }
@@ -213,7 +226,7 @@ export function App() {
     const title = goalTitle.trim();
     const acceptanceCriteria = goalAcceptanceCriteria.trim();
     if (!title || !acceptanceCriteria) {
-      setGoalError("Goal title and acceptance criteria are required.");
+      setGoalError(bilingualText(validationCopy.goalRequired));
       return;
     }
 
@@ -239,7 +252,7 @@ export function App() {
     event.preventDefault();
     const id = goalId.trim();
     if (!id) {
-      setGoalError("Enter a goal id.");
+      setGoalError(bilingualText(validationCopy.goalIdRequired));
       return;
     }
     await loadGoal(id);
@@ -273,7 +286,7 @@ export function App() {
     event.preventDefault();
     const id = taskId.trim();
     if (!id) {
-      setTaskError("Enter a task id.");
+      setTaskError(bilingualText(validationCopy.taskIdRequired));
       return;
     }
     await loadTask(id);
@@ -290,7 +303,7 @@ export function App() {
     const selectedAgentId = provisionAgentId.trim();
 
     if (!goalId || !title || !worktreeLocator) {
-      setTaskError("Goal, Task instruction and local workspace are required.");
+      setTaskError(bilingualText(validationCopy.provisioningRequired));
       return;
     }
 
@@ -312,7 +325,7 @@ export function App() {
 
     const createdTaskId = data?.result.task_id;
     if (typeof createdTaskId !== "string") {
-      setTaskError("Provisioning succeeded without a durable task_id.");
+      setTaskError(bilingualText(validationCopy.provisionMissingTaskId));
       return;
     }
 
@@ -419,22 +432,22 @@ export function App() {
       (task.state !== "running" && task.state !== "cancelling") ||
       !task.incarnation_id
     ) {
-      setTaskError("Only a running or cancelling task with an active incarnation can be reconciled.");
+      setTaskError(bilingualText(taskCopy.reconcileStateError));
       return;
     }
 
     const reason = reconcileReason.trim();
     if (!reconcileConfirmed) {
-      setTaskError("Confirm that the external effect is quiescent before reconciling.");
+      setTaskError(bilingualText(taskCopy.reconcileConfirmError));
       return;
     }
     if (!reason) {
-      setTaskError("Enter why the external effect is known to be quiescent.");
+      setTaskError(bilingualText(taskCopy.reconcileReasonError));
       return;
     }
 
     setTaskError("");
-    setTaskActionMessage("Reconciliation request in progress.");
+    setTaskActionMessage(bilingualText(taskCopy.reconcileInProgress));
 
     const { data, error } = await client.POST("/tasks/{task_id}/reconcile", {
       params: { path: { task_id: task.task_id } },
@@ -456,9 +469,9 @@ export function App() {
     if (refreshed.error) {
       setTask(data ?? null);
       setTaskError(
-        `Reconciliation was accepted, but authoritative refresh failed: ${errorText(
-          refreshed.error,
-        )}`,
+        bilingualText(taskCopy.reconcileRefreshFailed) +
+          ": " +
+          errorText(refreshed.error),
       );
       setTaskActionMessage("");
       return;
@@ -468,7 +481,7 @@ export function App() {
     setTaskWorktree(null);
     setReconcileReason("");
     setReconcileConfirmed(false);
-    setTaskActionMessage("Reconciliation completed and authoritative task state refreshed.");
+    setTaskActionMessage(bilingualText(taskCopy.reconcileCompleted));
     await refreshInventories();
   }
 
@@ -494,7 +507,7 @@ export function App() {
     const kind = artifactKind.trim();
     const locator = artifactLocator.trim();
     if (!taskId || !name || !kind || !locator) {
-      setArtifactError("Task id, Artifact name, kind and locator are required.");
+      setArtifactError(bilingualText(validationCopy.artifactRequired));
       return;
     }
 
@@ -547,7 +560,7 @@ export function App() {
 
     const id = artifactId.trim();
     if (!id) {
-      setArtifactError("Enter an artifact id.");
+      setArtifactError(bilingualText(validationCopy.artifactIdRequired));
       return;
     }
 
@@ -560,7 +573,7 @@ export function App() {
 
     const id = artifactTaskId.trim();
     if (!id) {
-      setArtifactError("Enter a task id.");
+      setArtifactError(bilingualText(validationCopy.taskIdRequired));
       return;
     }
     await loadTaskArtifacts(id);
@@ -628,7 +641,7 @@ export function App() {
 
     const topicDepth = Number(depth);
     if (!Number.isInteger(topicDepth) || topicDepth <= 0) {
-      setTopicError("Depth must be a positive integer.");
+      setTopicError(bilingualText(validationCopy.topicDepth));
       return;
     }
 
@@ -659,7 +672,7 @@ export function App() {
     event.preventDefault();
     const id = topicId.trim();
     if (!id) {
-      setTopicError("Enter a topic id.");
+      setTopicError(bilingualText(validationCopy.topicIdRequired));
       return;
     }
     await loadTopic(id);
@@ -670,7 +683,7 @@ export function App() {
     const id = topicId.trim();
     const agentId = subscriberAgentId.trim();
     if (!id || !agentId) {
-      setTopicError("Topic id and subscriber agent id are required.");
+      setTopicError(bilingualText(validationCopy.subscriberRequired));
       return;
     }
 
@@ -711,7 +724,7 @@ export function App() {
     event.preventDefault();
     const id = topicId.trim();
     if (!id) {
-      setTopicError("Enter a topic id.");
+      setTopicError(bilingualText(validationCopy.topicIdRequired));
       return;
     }
 
@@ -755,7 +768,7 @@ export function App() {
     event.preventDefault();
     const agentId = pendingAgentId.trim();
     if (!agentId) {
-      setDeliveryError("Enter a subscriber agent id.");
+      setDeliveryError(bilingualText(validationCopy.deliveryAgentRequired));
       return;
     }
     await refreshPending(agentId);
@@ -764,7 +777,7 @@ export function App() {
   async function acknowledgeDelivery(deliveryId: string) {
     const agentId = pendingAgentId.trim();
     if (!agentId) {
-      setDeliveryError("Enter the subscriber agent id that owns this delivery.");
+      setDeliveryError(bilingualText(validationCopy.deliveryAgentRequired));
       return;
     }
 
@@ -819,18 +832,7 @@ export function App() {
                 }
               : events;
 
-  const inspectorHint =
-    activeView === "overview"
-      ? "Runtime health is transport state, not a second lifecycle authority."
-      : activeView === "goals"
-        ? "Goal identity and Task membership are read from Runtime Core."
-        : activeView === "tasks"
-          ? "Task lifecycle, incarnation and evidence remain Runtime Core authority."
-          : activeView === "artifacts"
-            ? "Artifact rows are durable references, not file existence or completion proof."
-            : activeView === "channels"
-              ? "Delivery and retention state are Runtime Core projections."
-              : "Event payloads explain accepted runtime transitions.";
+  const inspectorHint = inspectorCopy.hints[activeView];
 
   return (
     <MissionShell
@@ -840,34 +842,64 @@ export function App() {
         <>
           <div className="inspector-section">
             <div className="inspector-section-title">
-              <span>Current projection</span>
+              <span>
+                <BilingualLabel copy={inspectorCopy.currentProjection} compact />
+              </span>
               <code>{activeView}</code>
             </div>
             {inspectorValue ? (
               <JsonBlock value={inspectorValue} />
             ) : (
               <div className="inspector-empty">
-                <strong>No projection selected</strong>
-                <span>Choose or load an object in the workspace.</span>
+                <strong>
+                  <BilingualLabel copy={inspectorCopy.noProjection} />
+                </strong>
+                <span>
+                  {inspectorCopy.noProjectionDescription.zh}
+                  <span className="copy-en-line">
+                    {inspectorCopy.noProjectionDescription.en}
+                  </span>
+                </span>
               </div>
             )}
           </div>
-          <div className="inspector-footnote">{inspectorHint}</div>
+          <div className="inspector-footnote">
+            {inspectorHint.zh}
+            <span className="copy-en-line">{inspectorHint.en}</span>
+          </div>
         </>
       }
       onViewChange={setActiveView}
     >
       {inventoryError ? <div className="error-banner">{inventoryError}</div> : null}
       {activeView === "overview" ? (
-        <div className="workspace-stack">
-          <div className="workspace-hero">
-            <p className="workspace-kicker">Local-first agent operations</p>
-            <h2>Operate the work, not the machinery.</h2>
-            <p>
-              Goals, Tasks, Channels and Artifacts stay simple here. Runtime
-              ownership, receipts, incarnations and evidence remain available
-              in the inspector when you need to diagnose them.
-            </p>
+        <div className="workspace-stack workspace-overview">
+          <div className="overview-hero">
+            <div className="workspace-hero overview-hero-copy">
+              <p className="workspace-kicker">
+                <BilingualLabel copy={overviewCopy.kicker} compact />
+              </p>
+              <h2>
+                {overviewCopy.title.zh}
+                <span className="overview-title-en">{overviewCopy.title.en}</span>
+              </h2>
+              <p>
+                {overviewCopy.description.zh}
+                <span className="copy-en-line">{overviewCopy.description.en}</span>
+              </p>
+            </div>
+            <div className="overview-system-art" aria-hidden="true">
+              <div className="overview-system-core">
+                <span>R</span>
+                <small>RUNTIME</small>
+              </div>
+              <span className="overview-system-node node-a">GOAL</span>
+              <span className="overview-system-node node-b">TASK</span>
+              <span className="overview-system-node node-c">CHANNEL</span>
+              <span className="overview-system-node node-d">ARTIFACT</span>
+              <span className="overview-system-axis axis-x" />
+              <span className="overview-system-axis axis-y" />
+            </div>
           </div>
 
           <div className="overview-grid">
@@ -877,9 +909,18 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">01</span>
-              <strong>Goals</strong>
-              <p>Define intent and acceptance criteria.</p>
-              <span className="overview-card-link">Open goals →</span>
+              <strong>
+                <BilingualLabel copy={overviewCopy.cards.goals.title} />
+              </strong>
+              <p>
+                {overviewCopy.cards.goals.description.zh}
+                <span className="copy-en-line">
+                  {overviewCopy.cards.goals.description.en}
+                </span>
+              </p>
+              <span className="overview-card-link">
+                {overviewCopy.open.zh} / {overviewCopy.open.en} →
+              </span>
             </button>
             <button
               className="overview-card"
@@ -887,9 +928,18 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">02</span>
-              <strong>Tasks</strong>
-              <p>Inspect execution, run, cancel and recover.</p>
-              <span className="overview-card-link">Open tasks →</span>
+              <strong>
+                <BilingualLabel copy={overviewCopy.cards.tasks.title} />
+              </strong>
+              <p>
+                {overviewCopy.cards.tasks.description.zh}
+                <span className="copy-en-line">
+                  {overviewCopy.cards.tasks.description.en}
+                </span>
+              </p>
+              <span className="overview-card-link">
+                {overviewCopy.open.zh} / {overviewCopy.open.en} →
+              </span>
             </button>
             <button
               className="overview-card"
@@ -897,9 +947,18 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">03</span>
-              <strong>Channels</strong>
-              <p>Understand what information flows and where.</p>
-              <span className="overview-card-link">Open channels →</span>
+              <strong>
+                <BilingualLabel copy={overviewCopy.cards.channels.title} />
+              </strong>
+              <p>
+                {overviewCopy.cards.channels.description.zh}
+                <span className="copy-en-line">
+                  {overviewCopy.cards.channels.description.en}
+                </span>
+              </p>
+              <span className="overview-card-link">
+                {overviewCopy.open.zh} / {overviewCopy.open.en} →
+              </span>
             </button>
             <button
               className="overview-card"
@@ -907,9 +966,18 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">04</span>
-              <strong>Artifacts</strong>
-              <p>Track durable output references from Tasks.</p>
-              <span className="overview-card-link">Open artifacts →</span>
+              <strong>
+                <BilingualLabel copy={overviewCopy.cards.artifacts.title} />
+              </strong>
+              <p>
+                {overviewCopy.cards.artifacts.description.zh}
+                <span className="copy-en-line">
+                  {overviewCopy.cards.artifacts.description.en}
+                </span>
+              </p>
+              <span className="overview-card-link">
+                {overviewCopy.open.zh} / {overviewCopy.open.en} →
+              </span>
             </button>
           </div>
 
@@ -917,19 +985,30 @@ export function App() {
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Runtime</span>
-                  <h3>Local daemon</h3>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={overviewCopy.runtime} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={overviewCopy.localDaemon} />
+                  </h3>
                 </div>
                 <span className={healthReady ? "status-pill success" : "status-pill neutral"}>
-                  {healthReady ? "Ready" : "Checking"}
+                  <BilingualLabel
+                    compact
+                    copy={healthReady ? shellCopy.ready : shellCopy.checkingRuntime}
+                  />
                 </span>
               </div>
               <div className="metric-row">
-                <span>Authority</span>
+                <span>
+                  <BilingualLabel copy={overviewCopy.authority} compact />
+                </span>
                 <strong>Runtime Core</strong>
               </div>
               <div className="metric-row">
-                <span>Schema</span>
+                <span>
+                  <BilingualLabel copy={overviewCopy.schema} compact />
+                </span>
                 <strong>
                   {health && typeof health === "object" && "schema_version" in health
                     ? String((health as { schema_version?: unknown }).schema_version ?? "—")
@@ -939,14 +1018,20 @@ export function App() {
             </article>
 
             <article className="surface-card principle-card">
-              <span className="surface-eyebrow">Operating principle</span>
+              <span className="surface-eyebrow">
+                <BilingualLabel copy={overviewCopy.principle} compact />
+              </span>
               <blockquote>
-                User manages goals. Runtime manages agents. Protocol detail is
-                drill-down, not onboarding.
+                {overviewCopy.principleQuote.zh}
+                <span className="copy-en-line">
+                  {overviewCopy.principleQuote.en}
+                </span>
               </blockquote>
               <p>
-                The center workspace shows the product model; the right inspector
-                keeps the rigorous runtime visible without making it the product.
+                {overviewCopy.principleDescription.zh}
+                <span className="copy-en-line">
+                  {overviewCopy.principleDescription.en}
+                </span>
               </p>
             </article>
           </div>
@@ -954,12 +1039,19 @@ export function App() {
       ) : null}
 
       {activeView === "goals" ? (
-        <div className="workspace-stack">
+        <div className="workspace-stack workspace-goals">
           <div className="workspace-heading">
             <div>
-              <p className="workspace-kicker">Intent</p>
-              <h2>Goals</h2>
-              <p>Describe what should happen and how success will be recognized.</p>
+              <p className="workspace-kicker">
+                <BilingualLabel copy={goalCopy.kicker} compact />
+              </p>
+              <h2>
+                <BilingualLabel copy={goalCopy.heading} />
+              </h2>
+              <p>
+                {goalCopy.description.zh}
+                <span className="copy-en-line">{goalCopy.description.en}</span>
+              </p>
             </div>
           </div>
 
@@ -967,38 +1059,60 @@ export function App() {
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">New Goal</span>
-                  <h3>Create intent</h3>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={goalCopy.newGoal} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={goalCopy.createIntent} />
+                  </h3>
                 </div>
               </div>
               <form className="stacked-form" onSubmit={createGoal}>
                 <label>
-                  <span>Goal title</span>
+                  <span>
+                    <BilingualLabel copy={goalCopy.title} compact />
+                  </span>
                   <input
-                    aria-label="Goal title"
+                    aria-label={bilingualAria(goalCopy.title)}
                     value={goalTitle}
                     onChange={(event) => setGoalTitle(event.target.value)}
-                    placeholder="What should happen?"
+                    placeholder={
+                      goalCopy.titlePlaceholder.zh +
+                      " / " +
+                      goalCopy.titlePlaceholder.en
+                    }
                   />
                 </label>
                 <label>
-                  <span>Acceptance criteria</span>
+                  <span>
+                    <BilingualLabel copy={goalCopy.acceptance} compact />
+                  </span>
                   <input
-                    aria-label="Goal acceptance criteria"
+                    aria-label={bilingualAria(goalCopy.acceptance)}
                     value={goalAcceptanceCriteria}
                     onChange={(event) => setGoalAcceptanceCriteria(event.target.value)}
-                    placeholder="How will success be recognized?"
+                    placeholder={
+                      goalCopy.acceptancePlaceholder.zh +
+                      " / " +
+                      goalCopy.acceptancePlaceholder.en
+                    }
                   />
                 </label>
-                <button type="submit">Create Goal</button>
+                <button type="submit">
+                  <BilingualLabel copy={goalCopy.create} />
+                </button>
               </form>
             </article>
 
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Browse</span>
-                  <h3>Existing Goals</h3>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={goalCopy.browse} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={goalCopy.existing} />
+                  </h3>
                 </div>
                 <span className="count-badge">{goals.length}</span>
               </div>
@@ -1024,18 +1138,24 @@ export function App() {
                   ))}
                 </div>
               ) : (
-                <p className="surface-help">No Goals have been created yet.</p>
+                <p className="surface-help">
+                  {goalCopy.noGoals.zh} · {goalCopy.noGoals.en}
+                </p>
               )}
               <details className="advanced-lookup">
-                <summary>Advanced: open by Goal id</summary>
+                <summary>
+                  <BilingualLabel copy={goalCopy.advancedLookup} compact />
+                </summary>
                 <form className="inline-form" onSubmit={inspectGoal}>
                   <input
-                    aria-label="Goal id"
+                    aria-label={bilingualAria(goalCopy.goalId)}
                     value={goalId}
                     onChange={(event) => setGoalId(event.target.value)}
                     placeholder="goal_..."
                   />
-                  <button type="submit">Open</button>
+                  <button type="submit">
+                    <BilingualLabel copy={goalCopy.open} compact />
+                  </button>
                 </form>
               </details>
             </article>
@@ -1047,7 +1167,9 @@ export function App() {
             <article className="entity-sheet">
               <div className="entity-sheet-header">
                 <div>
-                  <span className="surface-eyebrow">Selected Goal</span>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={goalCopy.selected} compact />
+                  </span>
                   <h3>{goal.title}</h3>
                   <p>{goal.acceptance_criteria}</p>
                 </div>
@@ -1057,8 +1179,12 @@ export function App() {
               <div className="entity-section">
                 <div className="section-heading">
                   <div>
-                    <span className="surface-eyebrow">Execution</span>
-                    <h4>Bound Tasks</h4>
+                    <span className="surface-eyebrow">
+                      <BilingualLabel copy={goalCopy.execution} compact />
+                    </span>
+                    <h4>
+                      <BilingualLabel copy={goalCopy.boundTasks} />
+                    </h4>
                   </div>
                   <span className="count-badge">{goalTasks.length}</span>
                 </div>
@@ -1071,15 +1197,30 @@ export function App() {
                           <code>{item.task_id}</code>
                         </div>
                         <span className={`status-pill state-${item.state}`}>
-                          {item.state}
+                          <BilingualLabel
+                            compact
+                            copy={
+                              taskStateCopy[item.state] ?? {
+                                zh: item.state,
+                                en: item.state,
+                              }
+                            }
+                          />
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <div className="empty-state compact">
-                    <strong>No Tasks yet</strong>
-                    <span>This Goal has intent but no bound execution units.</span>
+                    <strong>
+                      {goalCopy.noTasks.zh} · {goalCopy.noTasks.en}
+                    </strong>
+                    <span>
+                      {goalCopy.noTasksDescription.zh}
+                      <span className="copy-en-line">
+                        {goalCopy.noTasksDescription.en}
+                      </span>
+                    </span>
                   </div>
                 )}
               </div>
@@ -1087,15 +1228,18 @@ export function App() {
           ) : (
             <div className="empty-state">
               <span className="empty-state-mark">G</span>
-              <strong>No Goal selected</strong>
-              <p>Create a Goal or open one by id to see its intent and Tasks.</p>
+              <strong>
+                {goalCopy.noSelected.zh} · {goalCopy.noSelected.en}
+              </strong>
+              <p>{goalCopy.noSelectedDescription.zh}</p>
+              <span>{goalCopy.noSelectedDescription.en}</span>
             </div>
           )}
         </div>
       ) : null}
 
       {activeView === "tasks" ? (
-        <div className="workspace-stack">
+        <div className="workspace-stack workspace-tasks">
           <div className="workspace-heading">
             <div>
               <p className="workspace-kicker">
@@ -1147,7 +1291,10 @@ export function App() {
                 </div>
                 <span className="runtime-owned-chip">
                   Runtime Core
-                  <small>owns provisioning</small>
+                  <small>
+                    {taskCopy.runtimeOwnsProvisioning.zh} ·{" "}
+                    {taskCopy.runtimeOwnsProvisioning.en}
+                  </small>
                 </span>
               </div>
 
@@ -1208,7 +1355,11 @@ export function App() {
                       {agents.length === 0
                         ? taskCopy.defaultAgent.zh + " · " + taskCopy.defaultAgent.en
                         : activeAgents.length === 1
-                          ? agentName(activeAgents[0].agent_id) + " · ACTIVE"
+                          ? agentName(activeAgents[0].agent_id) +
+                            " · " +
+                            taskCopy.active.zh +
+                            " / " +
+                            taskCopy.active.en
                           : provisionBlockedNoActive
                             ? taskCopy.noActiveAgent.zh + " · " + taskCopy.noActiveAgent.en
                             : taskCopy.agentAmbiguous.zh + " · " + taskCopy.agentAmbiguous.en}
@@ -1291,7 +1442,9 @@ export function App() {
                       <strong>{item.title}</strong>
                       <small>
                         {agentName(item.agent_id)}
-                        {item.goal_id ? " · Goal-bound" : " · Unbound"}
+                        {item.goal_id
+                          ? " · " + taskCopy.goalBound.zh + " / " + taskCopy.goalBound.en
+                          : " · " + taskCopy.unbound.zh + " / " + taskCopy.unbound.en}
                       </small>
                     </span>
                     <span className={`status-pill state-${item.state}`}>
@@ -1319,7 +1472,7 @@ export function App() {
               </summary>
               <form className="inline-form" onSubmit={lookupTask}>
                 <input
-                  aria-label="Task id"
+                  aria-label={bilingualAria(taskCopy.taskId)}
                   value={taskId}
                   onChange={(event) => setTaskId(event.target.value)}
                   placeholder="task_..."
@@ -1417,10 +1570,14 @@ export function App() {
                       <BilingualLabel copy={taskCopy.recoveryEvidence} compact />
                     </span>
                     <input
-                      aria-label="Reconciliation reason"
+                      aria-label={bilingualAria(taskCopy.recoveryEvidence)}
                       value={reconcileReason}
                       onChange={(event) => setReconcileReason(event.target.value)}
-                      placeholder="Why is the external effect known to be stopped?"
+                      placeholder={
+                        taskCopy.recoveryReasonPlaceholder.zh +
+                        " / " +
+                        taskCopy.recoveryReasonPlaceholder.en
+                      }
                     />
                   </label>
                   <label className="check-row">
@@ -1492,22 +1649,26 @@ export function App() {
               <strong>
                 {taskCopy.noTaskSelected.zh} · {taskCopy.noTaskSelected.en}
               </strong>
-              <p>从上方列表选择任务，查看执行、工作区绑定与恢复控制。</p>
-              <span>Select a Task above to inspect execution, binding and recovery.</span>
+              <p>{taskCopy.noTaskSelectedDescription.zh}</p>
+              <span>{taskCopy.noTaskSelectedDescription.en}</span>
             </div>
           )}
         </div>
       ) : null}
 
       {activeView === "artifacts" ? (
-        <div className="workspace-stack">
+        <div className="workspace-stack workspace-artifacts">
           <div className="workspace-heading">
             <div>
-              <p className="workspace-kicker">Durable outputs</p>
-              <h2>Artifacts</h2>
+              <p className="workspace-kicker">
+                <BilingualLabel copy={artifactCopy.kicker} compact />
+              </p>
+              <h2>
+                <BilingualLabel copy={artifactCopy.heading} />
+              </h2>
               <p>
-                Register output references without turning the browser into a file
-                store or a completion authority.
+                {artifactCopy.description.zh}
+                <span className="copy-en-line">{artifactCopy.description.en}</span>
               </p>
             </div>
           </div>
@@ -1516,19 +1677,27 @@ export function App() {
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Register</span>
-                  <h3>New Artifact reference</h3>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={artifactCopy.register} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={artifactCopy.newReference} />
+                  </h3>
                 </div>
               </div>
               <form className="stacked-form" onSubmit={createArtifact}>
                 <label>
-                  <span>Owning Task</span>
+                  <span>
+                    <BilingualLabel copy={artifactCopy.owningTask} compact />
+                  </span>
                   <select
-                    aria-label="Artifact task id"
+                    aria-label={bilingualAria(artifactCopy.owningTask)}
                     value={artifactTaskId}
                     onChange={(event) => setArtifactTaskId(event.target.value)}
                   >
-                    <option value="">Select a Task…</option>
+                    <option value="">
+                      {artifactCopy.selectTask.zh} / {artifactCopy.selectTask.en}
+                    </option>
                     {tasks.map((item) => (
                       <option key={item.task_id} value={item.task_id}>
                         {item.title} · {item.state}
@@ -1538,18 +1707,22 @@ export function App() {
                 </label>
                 <div className="form-row">
                   <label>
-                    <span>Name</span>
+                    <span>
+                      <BilingualLabel copy={artifactCopy.name} compact />
+                    </span>
                     <input
-                      aria-label="Artifact name"
+                      aria-label={bilingualAria(artifactCopy.name)}
                       value={artifactName}
                       onChange={(event) => setArtifactName(event.target.value)}
                       placeholder="report.md"
                     />
                   </label>
                   <label>
-                    <span>Kind</span>
+                    <span>
+                      <BilingualLabel copy={artifactCopy.kind} compact />
+                    </span>
                     <input
-                      aria-label="Artifact kind"
+                      aria-label={bilingualAria(artifactCopy.kind)}
                       value={artifactKind}
                       onChange={(event) => setArtifactKind(event.target.value)}
                       placeholder="file"
@@ -1557,23 +1730,31 @@ export function App() {
                   </label>
                 </div>
                 <label>
-                  <span>Locator</span>
+                  <span>
+                    <BilingualLabel copy={artifactCopy.locator} compact />
+                  </span>
                   <input
-                    aria-label="Artifact locator"
+                    aria-label={bilingualAria(artifactCopy.locator)}
                     value={artifactLocator}
                     onChange={(event) => setArtifactLocator(event.target.value)}
                     placeholder="E:/worktree/report.md"
                   />
                 </label>
-                <button type="submit">Register Artifact</button>
+                <button type="submit">
+                  <BilingualLabel copy={artifactCopy.registerAction} />
+                </button>
               </form>
             </article>
 
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Browse</span>
-                  <h3>Artifact references</h3>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={artifactCopy.browse} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={artifactCopy.references} />
+                  </h3>
                 </div>
                 <span className="count-badge">{artifacts.length}</span>
               </div>
@@ -1599,17 +1780,23 @@ export function App() {
                   ))}
                 </div>
               ) : (
-                <p className="surface-help">No Artifact references exist yet.</p>
+                <p className="surface-help">
+                  {artifactCopy.noReferences.zh} · {artifactCopy.noReferences.en}
+                </p>
               )}
               <form className="stacked-form separated-form" onSubmit={inspectTaskArtifacts}>
                 <label>
-                  <span>Show outputs from Task</span>
+                  <span>
+                    <BilingualLabel copy={artifactCopy.showOutputs} compact />
+                  </span>
                   <select
-                    aria-label="Artifact task lookup"
+                    aria-label={bilingualAria(artifactCopy.showOutputs)}
                     value={artifactTaskId}
                     onChange={(event) => setArtifactTaskId(event.target.value)}
                   >
-                    <option value="">Select a Task…</option>
+                    <option value="">
+                      {artifactCopy.selectTask.zh} / {artifactCopy.selectTask.en}
+                    </option>
                     {tasks.map((item) => (
                       <option key={item.task_id} value={item.task_id}>
                         {item.title} · {item.state}
@@ -1618,19 +1805,23 @@ export function App() {
                   </select>
                 </label>
                 <button className="button-secondary" type="submit">
-                  Load Task Artifacts
+                  <BilingualLabel copy={artifactCopy.loadTaskOutputs} />
                 </button>
               </form>
               <details className="advanced-lookup">
-                <summary>Advanced: open by Artifact id</summary>
+                <summary>
+                  <BilingualLabel copy={artifactCopy.advancedLookup} compact />
+                </summary>
                 <form className="inline-form" onSubmit={inspectArtifact}>
                   <input
-                    aria-label="Artifact id"
+                    aria-label={bilingualAria(artifactCopy.artifactId)}
                     value={artifactId}
                     onChange={(event) => setArtifactId(event.target.value)}
                     placeholder="artifact_..."
                   />
-                  <button type="submit">Open</button>
+                  <button type="submit">
+                    <BilingualLabel copy={artifactCopy.open} compact />
+                  </button>
                 </form>
               </details>
             </article>
@@ -1642,14 +1833,19 @@ export function App() {
             <article className="entity-sheet">
               <div className="entity-sheet-header">
                 <div>
-                  <span className="surface-eyebrow">{artifact.kind}</span>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={artifactCopy.selected} compact />
+                    <span className="copy-en-line">{artifact.kind}</span>
+                  </span>
                   <h3>{artifact.name}</h3>
                   <p className="artifact-locator">{artifact.locator}</p>
                 </div>
                 <code className="entity-id">{artifact.artifact_id}</code>
               </div>
               <div className="metric-row">
-                <span>Owning Task</span>
+                <span>
+                  <BilingualLabel copy={artifactCopy.owningTask} compact />
+                </span>
                 <code>{artifact.task_id}</code>
               </div>
             </article>
@@ -1658,8 +1854,12 @@ export function App() {
           <article className="surface-card">
             <div className="section-heading">
               <div>
-                <span className="surface-eyebrow">Task projection</span>
-                <h3>Artifact references</h3>
+                <span className="surface-eyebrow">
+                  <BilingualLabel copy={artifactCopy.taskProjection} compact />
+                </span>
+                <h3>
+                  <BilingualLabel copy={artifactCopy.references} />
+                </h3>
               </div>
               <span className="count-badge">{taskArtifacts.length}</span>
             </div>
@@ -1677,8 +1877,15 @@ export function App() {
               </ul>
             ) : (
               <div className="empty-state compact">
-                <strong>No Artifact references loaded</strong>
-                <span>Load a Task projection to inspect durable outputs.</span>
+                <strong>
+                  {artifactCopy.noLoaded.zh} · {artifactCopy.noLoaded.en}
+                </strong>
+                <span>
+                  {artifactCopy.noLoadedDescription.zh}
+                  <span className="copy-en-line">
+                    {artifactCopy.noLoadedDescription.en}
+                  </span>
+                </span>
               </div>
             )}
           </article>
@@ -1686,12 +1893,19 @@ export function App() {
       ) : null}
 
       {activeView === "channels" ? (
-        <div className="workspace-stack">
+        <div className="workspace-stack workspace-channels">
           <div className="workspace-heading">
             <div>
-              <p className="workspace-kicker">Messaging</p>
-              <h2>Channels</h2>
-              <p>Topics make information flow inspectable without becoming lifecycle truth.</p>
+              <p className="workspace-kicker">
+                <BilingualLabel copy={channelCopy.kicker} compact />
+              </p>
+              <h2>
+                <BilingualLabel copy={channelCopy.heading} />
+              </h2>
+              <p>
+                {channelCopy.description.zh}
+                <span className="copy-en-line">{channelCopy.description.en}</span>
+              </p>
             </div>
           </div>
 
@@ -1699,24 +1913,32 @@ export function App() {
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Topic</span>
-                  <h3>Create Channel</h3>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={channelCopy.topic} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={channelCopy.create} />
+                  </h3>
                 </div>
               </div>
               <form className="stacked-form" onSubmit={createTopic}>
                 <label>
-                  <span>Name</span>
+                  <span>
+                    <BilingualLabel copy={channelCopy.name} compact />
+                  </span>
                   <input
-                    aria-label="Topic name"
+                    aria-label={bilingualAria(channelCopy.name)}
                     value={topicName}
                     onChange={(event) => setTopicName(event.target.value)}
                     placeholder="review.verdict"
                   />
                 </label>
                 <label>
-                  <span>Payload schema</span>
+                  <span>
+                    <BilingualLabel copy={channelCopy.payloadSchema} compact />
+                  </span>
                   <input
-                    aria-label="Payload schema"
+                    aria-label={bilingualAria(channelCopy.payloadSchema)}
                     value={payloadSchema}
                     onChange={(event) => setPayloadSchema(event.target.value)}
                     placeholder="review.verdict/v1"
@@ -1724,9 +1946,11 @@ export function App() {
                 </label>
                 <div className="form-row">
                   <label>
-                    <span>Reliability</span>
+                    <span>
+                      <BilingualLabel copy={channelCopy.reliability} compact />
+                    </span>
                     <select
-                      aria-label="Reliability"
+                      aria-label={bilingualAria(channelCopy.reliability)}
                       value={reliability}
                       onChange={(event) =>
                         setReliability(event.target.value as ChannelReliability)
@@ -1737,9 +1961,11 @@ export function App() {
                     </select>
                   </label>
                   <label>
-                    <span>Durability</span>
+                    <span>
+                      <BilingualLabel copy={channelCopy.durability} compact />
+                    </span>
                     <select
-                      aria-label="Durability"
+                      aria-label={bilingualAria(channelCopy.durability)}
                       value={durability}
                       onChange={(event) =>
                         setDurability(event.target.value as ChannelDurability)
@@ -1752,9 +1978,11 @@ export function App() {
                 </div>
                 <div className="form-row">
                   <label>
-                    <span>History</span>
+                    <span>
+                      <BilingualLabel copy={channelCopy.history} compact />
+                    </span>
                     <select
-                      aria-label="History"
+                      aria-label={bilingualAria(channelCopy.history)}
                       value={history}
                       onChange={(event) =>
                         setHistory(event.target.value as ChannelHistory)
@@ -1765,9 +1993,11 @@ export function App() {
                     </select>
                   </label>
                   <label>
-                    <span>Depth</span>
+                    <span>
+                      <BilingualLabel copy={channelCopy.depth} compact />
+                    </span>
                     <input
-                      aria-label="History depth"
+                      aria-label={bilingualAria(channelCopy.depth)}
                       inputMode="numeric"
                       value={depth}
                       onChange={(event) => setDepth(event.target.value)}
@@ -1775,15 +2005,21 @@ export function App() {
                     />
                   </label>
                 </div>
-                <button type="submit">Create Channel</button>
+                <button type="submit">
+                  <BilingualLabel copy={channelCopy.create} />
+                </button>
               </form>
             </article>
 
             <article className="surface-card">
               <div className="surface-card-header">
                 <div>
-                  <span className="surface-eyebrow">Browse</span>
-                  <h3>Existing Channels</h3>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={channelCopy.browse} compact />
+                  </span>
+                  <h3>
+                    <BilingualLabel copy={channelCopy.existing} />
+                  </h3>
                 </div>
                 <span className="count-badge">{topics.length}</span>
               </div>
@@ -1811,32 +2047,42 @@ export function App() {
                   ))}
                 </div>
               ) : (
-                <p className="surface-help">No Channels exist yet.</p>
+                <p className="surface-help">
+                  {channelCopy.noChannels.zh} · {channelCopy.noChannels.en}
+                </p>
               )}
 
               <details className="advanced-lookup">
-                <summary>Advanced: open by Topic id</summary>
+                <summary>
+                  <BilingualLabel copy={channelCopy.advancedLookup} compact />
+                </summary>
                 <form className="inline-form" onSubmit={inspectTopic}>
                   <input
-                    aria-label="Topic id"
+                    aria-label={bilingualAria(channelCopy.topicId)}
                     value={topicId}
                     onChange={(event) => setTopicId(event.target.value)}
                     placeholder="topic_..."
                   />
-                  <button type="submit">Open</button>
+                  <button type="submit">
+                    <BilingualLabel copy={channelCopy.open} compact />
+                  </button>
                 </form>
               </details>
 
               <div className="split-actions">
                 <form className="stacked-form" onSubmit={subscribeTopic}>
                   <label>
-                    <span>Subscriber Agent</span>
+                    <span>
+                      <BilingualLabel copy={channelCopy.subscriberAgent} compact />
+                    </span>
                     <select
-                      aria-label="Subscriber agent id"
+                      aria-label={bilingualAria(channelCopy.subscriberAgent)}
                       value={subscriberAgentId}
                       onChange={(event) => setSubscriberAgentId(event.target.value)}
                     >
-                      <option value="">Select an Agent…</option>
+                      <option value="">
+                        {channelCopy.selectAgent.zh} / {channelCopy.selectAgent.en}
+                      </option>
                       {agents.map((item) => (
                         <option key={item.agent_id} value={item.agent_id}>
                           {item.name} · {item.state}
@@ -1845,20 +2091,24 @@ export function App() {
                     </select>
                   </label>
                   <button className="button-secondary" type="submit">
-                    Subscribe
+                    <BilingualLabel copy={channelCopy.subscribe} />
                   </button>
                 </form>
                 <form className="stacked-form" onSubmit={publishTopic}>
                   <label>
-                    <span>Publish payload</span>
+                    <span>
+                      <BilingualLabel copy={channelCopy.publishPayload} compact />
+                    </span>
                     <input
-                      aria-label="Publish JSON"
+                      aria-label={bilingualAria(channelCopy.publishPayload)}
                       value={publishPayload}
                       onChange={(event) => setPublishPayload(event.target.value)}
                       placeholder='{"value":1}'
                     />
                   </label>
-                  <button type="submit">Publish</button>
+                  <button type="submit">
+                    <BilingualLabel copy={channelCopy.publish} />
+                  </button>
                 </form>
               </div>
             </article>
@@ -1870,7 +2120,9 @@ export function App() {
             <article className="entity-sheet">
               <div className="entity-sheet-header">
                 <div>
-                  <span className="surface-eyebrow">Selected Channel</span>
+                  <span className="surface-eyebrow">
+                    <BilingualLabel copy={channelCopy.selected} compact />
+                  </span>
                   <h3>{topic.name}</h3>
                   <code>{topic.topic_id}</code>
                 </div>
@@ -1878,16 +2130,27 @@ export function App() {
               </div>
               <div className="workspace-grid three-up">
                 <div className="fact-card">
-                  <span>Durability</span>
+                  <span>
+                    <BilingualLabel copy={channelCopy.durability} compact />
+                  </span>
                   <strong>{topic.policy.durability}</strong>
                 </div>
                 <div className="fact-card">
-                  <span>History</span>
+                  <span>
+                    <BilingualLabel copy={channelCopy.history} compact />
+                  </span>
                   <strong>{topic.policy.history}</strong>
                 </div>
                 <div className="fact-card">
-                  <span>Deadline</span>
-                  <strong>{deadline?.missed ? "missed" : "healthy"}</strong>
+                  <span>
+                    <BilingualLabel copy={channelCopy.deadline} compact />
+                  </span>
+                  <strong>
+                    <BilingualLabel
+                      compact
+                      copy={deadline?.missed ? channelCopy.missed : channelCopy.healthy}
+                    />
+                  </strong>
                 </div>
               </div>
 
@@ -1895,8 +2158,12 @@ export function App() {
                 <div>
                   <div className="section-heading">
                     <div>
-                      <span className="surface-eyebrow">Routing</span>
-                      <h4>Subscriptions</h4>
+                      <span className="surface-eyebrow">
+                        <BilingualLabel copy={channelCopy.routing} compact />
+                      </span>
+                      <h4>
+                        <BilingualLabel copy={channelCopy.subscriptions} />
+                      </h4>
                     </div>
                     <span className="count-badge">{subscriptions.length}</span>
                   </div>
@@ -1912,26 +2179,34 @@ export function App() {
                               void unsubscribeTopic(subscription.subscription_id)
                             }
                           >
-                            Remove
+                            <BilingualLabel copy={channelCopy.remove} compact />
                           </button>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="surface-help">No active subscribers.</p>
+                    <p className="surface-help">
+                      {channelCopy.noSubscribers.zh} · {channelCopy.noSubscribers.en}
+                    </p>
                   )}
                 </div>
                 <div>
                   <div className="section-heading">
                     <div>
-                      <span className="surface-eyebrow">Retention</span>
-                      <h4>Messages</h4>
+                      <span className="surface-eyebrow">
+                        <BilingualLabel copy={channelCopy.retention} compact />
+                      </span>
+                      <h4>
+                        <BilingualLabel copy={channelCopy.messages} />
+                      </h4>
                     </div>
                     <span className="count-badge">{retained.length}</span>
                   </div>
                   <p className="surface-help">
-                    Retained payloads and exact policy metadata remain visible in
-                    the inspector.
+                    {channelCopy.retainedDescription.zh}
+                    <span className="copy-en-line">
+                      {channelCopy.retainedDescription.en}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -1941,20 +2216,32 @@ export function App() {
           <article className="surface-card">
             <div className="surface-card-header">
               <div>
-                <span className="surface-eyebrow">Reliable delivery</span>
-                <h3>Pending deliveries</h3>
+                <span className="surface-eyebrow">
+                  <BilingualLabel copy={channelCopy.reliableDelivery} compact />
+                </span>
+                <h3>
+                  <BilingualLabel copy={channelCopy.pendingDeliveries} />
+                </h3>
               </div>
               <span className="count-badge">{pendingDeliveries.length}</span>
             </div>
             <form className="inline-form" onSubmit={loadPending}>
-              <input
-                aria-label="Pending delivery agent id"
+              <select
+                aria-label={bilingualAria(channelCopy.subscriberAgentId)}
                 value={pendingAgentId}
                 onChange={(event) => setPendingAgentId(event.target.value)}
-                placeholder="Subscriber agent id"
-              />
+              >
+                <option value="">
+                  {channelCopy.selectAgent.zh} / {channelCopy.selectAgent.en}
+                </option>
+                {agents.map((item) => (
+                  <option key={item.agent_id} value={item.agent_id}>
+                    {item.name} · {item.state}
+                  </option>
+                ))}
+              </select>
               <button className="button-secondary" type="submit">
-                Load
+                <BilingualLabel copy={channelCopy.load} compact />
               </button>
             </form>
             {deliveryError ? <div className="error-banner">{deliveryError}</div> : null}
@@ -1964,33 +2251,40 @@ export function App() {
                   <li key={delivery.delivery_id}>
                     <div>
                       <code>{delivery.delivery_id}</code>
-                      <small>message {delivery.message_id}</small>
+                      <small>消息 / message · {delivery.message_id}</small>
                     </div>
                     <button
                       className="text-button"
                       type="button"
                       onClick={() => void acknowledgeDelivery(delivery.delivery_id)}
                     >
-                      Acknowledge
+                      <BilingualLabel copy={channelCopy.acknowledge} compact />
                     </button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="surface-help">No pending deliveries loaded.</p>
+              <p className="surface-help">
+                {channelCopy.noPending.zh} · {channelCopy.noPending.en}
+              </p>
             )}
           </article>
         </div>
       ) : null}
 
       {activeView === "events" ? (
-        <div className="workspace-stack">
+        <div className="workspace-stack workspace-events">
           <div className="workspace-heading">
             <div>
-              <p className="workspace-kicker">Diagnostics</p>
-              <h2>Event history</h2>
+              <p className="workspace-kicker">
+                <BilingualLabel copy={eventCopy.kicker} compact />
+              </p>
+              <h2>
+                <BilingualLabel copy={eventCopy.heading} />
+              </h2>
               <p>
-                The ledger explains why authoritative runtime transitions happened.
+                {eventCopy.description.zh}
+                <span className="copy-en-line">{eventCopy.description.en}</span>
               </p>
             </div>
           </div>
@@ -1998,15 +2292,21 @@ export function App() {
           <article className="surface-card compact-card">
             <form className="lookup-bar" onSubmit={loadEvents}>
               <div>
-                <span className="surface-eyebrow">Aggregate filter</span>
+                <span className="surface-eyebrow">
+                  <BilingualLabel copy={eventCopy.aggregateFilter} compact />
+                </span>
                 <input
-                  aria-label="Aggregate id"
+                  aria-label={bilingualAria(eventCopy.aggregateFilter)}
                   value={aggregateId}
                   onChange={(event) => setAggregateId(event.target.value)}
-                  placeholder="Optional aggregate id"
+                  placeholder={
+                    eventCopy.optionalAggregate.zh + " / " + eventCopy.optionalAggregate.en
+                  }
                 />
               </div>
-              <button type="submit">Load Events</button>
+              <button type="submit">
+                <BilingualLabel copy={eventCopy.load} />
+              </button>
             </form>
           </article>
 
@@ -2033,8 +2333,11 @@ export function App() {
           ) : (
             <div className="empty-state">
               <span className="empty-state-mark">E</span>
-              <strong>No events loaded</strong>
-              <p>Load the ledger globally or filter it to one aggregate.</p>
+              <strong>
+                {eventCopy.noEvents.zh} · {eventCopy.noEvents.en}
+              </strong>
+              <p>{eventCopy.noEventsDescription.zh}</p>
+              <span>{eventCopy.noEventsDescription.en}</span>
             </div>
           )}
         </div>
