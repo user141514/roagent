@@ -730,7 +730,7 @@ Acceptance:
 - command replay is idempotent,
 - RUNNING/CANCELLING cancellation semantics remain unchanged.
 
-### Task 15.2 — Atomic runnable-Task provisioning
+### Task 15.2 — Atomic runnable-Task provisioning ✅
 
 Add one Runtime Core `provision_task` command.
 

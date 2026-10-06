@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from .errors import (
     AgentNotFoundError,
+    AgentSelectionRequiredError,
     ArtifactNotFoundError,
     CommandConflictError,
     EvidenceError,
@@ -81,14 +82,21 @@ def _payload_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
 
 
-def _canonical_worktree_identity(locator: str) -> str | None:
+def _normalized_absolute_worktree_locator(locator: str) -> str | None:
     normalized = os.path.normpath(os.path.expanduser(locator.strip()))
     if not os.path.isabs(normalized):
         return None
     path = Path(normalized)
     if path.exists():
         normalized = str(path.resolve(strict=True))
-    return os.path.normcase(os.path.normpath(normalized))
+    return os.path.normpath(normalized)
+
+
+def _canonical_worktree_identity(locator: str) -> str | None:
+    normalized = _normalized_absolute_worktree_locator(locator)
+    if normalized is None:
+        return None
+    return os.path.normcase(normalized)
 
 
 def _lease_expiry(now: str, ttl_seconds: float) -> str:
@@ -1196,6 +1204,311 @@ class RuntimeCore:
         return self._execute_command(
             command_id=command_id,
             kind="task.create",
+            target_id="task:new",
+            payload=payload,
+            effect=effect,
+        )
+
+    def provision_task(
+        self,
+        *,
+        command_id: str,
+        goal_id: str,
+        title: str,
+        worktree_locator: str,
+        agent_id: str | None = None,
+    ) -> CommandReceipt:
+        normalized_title = title.strip()
+        if not normalized_title:
+            raise ValueError("task title must be non-empty")
+
+        normalized_locator = _normalized_absolute_worktree_locator(worktree_locator)
+        if normalized_locator is None:
+            raise ResourceConflictError(
+                f"worktree locator {worktree_locator!r} must be absolute "
+                "for exclusive ownership"
+            )
+        requested_identity = _canonical_worktree_identity(normalized_locator)
+        if requested_identity is None:
+            raise RuntimeInvariantError(
+                f"absolute worktree locator {normalized_locator!r} has no canonical identity"
+            )
+
+        normalized_agent_id: str | None
+        if agent_id is None:
+            normalized_agent_id = None
+        else:
+            normalized_agent_id = agent_id.strip()
+            if not normalized_agent_id:
+                raise ValueError("agent_id must be non-empty when supplied")
+
+        payload = {
+            "goal_id": goal_id,
+            "title": normalized_title,
+            "worktree_locator": normalized_locator,
+            "agent_id": normalized_agent_id,
+        }
+
+        def effect(connection: sqlite3.Connection) -> dict[str, Any]:
+            goal = connection.execute(
+                "SELECT 1 FROM goals WHERE goal_id = ?",
+                (goal_id,),
+            ).fetchone()
+            if goal is None:
+                raise GoalNotFoundError(goal_id)
+
+            default_agent_created = False
+            selected_agent_id: str
+            if normalized_agent_id is not None:
+                selected_agent = connection.execute(
+                    "SELECT state FROM agents WHERE agent_id = ?",
+                    (normalized_agent_id,),
+                ).fetchone()
+                if selected_agent is None:
+                    raise AgentNotFoundError(normalized_agent_id)
+                try:
+                    selected_state = AgentState(selected_agent["state"])
+                except ValueError as error:
+                    raise RuntimeInvariantError(
+                        f"agent {normalized_agent_id} has unknown state "
+                        f"{selected_agent['state']!r}"
+                    ) from error
+                if selected_state is not AgentState.ACTIVE:
+                    raise InvalidTransitionError(
+                        f"cannot provision task with {normalized_agent_id}: "
+                        "agent is not active"
+                    )
+                selected_agent_id = normalized_agent_id
+            else:
+                agent_rows = connection.execute(
+                    "SELECT agent_id, state FROM agents ORDER BY created_at, agent_id"
+                ).fetchall()
+                if not agent_rows:
+                    selected_agent_id = f"agent_{uuid4().hex}"
+                    default_agent_created = True
+                else:
+                    active_agent_ids: list[str] = []
+                    for agent_row in agent_rows:
+                        try:
+                            state = AgentState(agent_row["state"])
+                        except ValueError as error:
+                            raise RuntimeInvariantError(
+                                f"agent {agent_row['agent_id']} has unknown state "
+                                f"{agent_row['state']!r}"
+                            ) from error
+                        if state is AgentState.ACTIVE:
+                            active_agent_ids.append(agent_row["agent_id"])
+
+                    if not active_agent_ids:
+                        raise AgentSelectionRequiredError(
+                            "no active Agent available; explicit selection required"
+                        )
+                    if len(active_agent_ids) > 1:
+                        raise AgentSelectionRequiredError(
+                            "multiple active Agents available; explicit selection required"
+                        )
+                    selected_agent_id = active_agent_ids[0]
+
+            active_worktrees = connection.execute(
+                "SELECT claim.claim_id, claim.resource_id, claim.owner_task_id, "
+                "resource.locator "
+                "FROM resource_claims AS claim "
+                "JOIN resources AS resource ON resource.resource_id = claim.resource_id "
+                "WHERE claim.released_at IS NULL AND resource.kind = 'worktree' "
+                "ORDER BY claim.acquired_at, claim.claim_id"
+            ).fetchall()
+            for active_worktree in active_worktrees:
+                active_identity = _canonical_worktree_identity(active_worktree["locator"])
+                if active_identity is None:
+                    raise ResourceConflictError(
+                        f"active worktree {active_worktree['resource_id']} has relative "
+                        "locator; physical ownership identity cannot be proven"
+                    )
+                if active_identity == requested_identity:
+                    raise ResourceConflictError(
+                        f"physical worktree {normalized_locator!r} is already claimed "
+                        f"by {active_worktree['owner_task_id']} via "
+                        f"{active_worktree['resource_id']}"
+                    )
+
+            resource_rows = connection.execute(
+                "SELECT resource_id, locator FROM resources "
+                "WHERE kind = 'worktree' ORDER BY created_at, resource_id"
+            ).fetchall()
+            selected_resource_id: str | None = None
+            selected_resource_locator: str | None = None
+            for resource_row in resource_rows:
+                resource_identity = _canonical_worktree_identity(resource_row["locator"])
+                if resource_identity is None:
+                    continue
+                if resource_identity == requested_identity:
+                    selected_resource_id = resource_row["resource_id"]
+                    selected_resource_locator = resource_row["locator"]
+                    break
+
+            resource_created = selected_resource_id is None
+            if resource_created:
+                selected_resource_id = f"resource_{uuid4().hex}"
+                selected_resource_locator = normalized_locator
+
+            assert selected_resource_id is not None
+            assert selected_resource_locator is not None
+
+            now = _utc_now()
+            if default_agent_created:
+                connection.execute(
+                    "INSERT INTO agents(agent_id, name, state, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        selected_agent_id,
+                        "Local Agent",
+                        AgentState.CREATED.value,
+                        now,
+                        now,
+                    ),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="agent.created",
+                    aggregate_type="agent",
+                    aggregate_id=selected_agent_id,
+                    payload={
+                        "name": "Local Agent",
+                        "state": AgentState.CREATED.value,
+                    },
+                )
+                connection.execute(
+                    "UPDATE agents SET state = ?, updated_at = ? WHERE agent_id = ?",
+                    (AgentState.CONFIGURED.value, now, selected_agent_id),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="agent.configured",
+                    aggregate_type="agent",
+                    aggregate_id=selected_agent_id,
+                    payload={
+                        "from": AgentState.CREATED.value,
+                        "to": AgentState.CONFIGURED.value,
+                    },
+                )
+                connection.execute(
+                    "UPDATE agents SET state = ?, updated_at = ? WHERE agent_id = ?",
+                    (AgentState.ACTIVE.value, now, selected_agent_id),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="agent.activated",
+                    aggregate_type="agent",
+                    aggregate_id=selected_agent_id,
+                    payload={
+                        "from": AgentState.CONFIGURED.value,
+                        "to": AgentState.ACTIVE.value,
+                    },
+                )
+
+            task_id = f"task_{uuid4().hex}"
+            connection.execute(
+                "INSERT INTO tasks(task_id, agent_id, goal_id, title, state, "
+                "incarnation_id, result_json, evidence_observation_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)",
+                (
+                    task_id,
+                    selected_agent_id,
+                    goal_id,
+                    normalized_title,
+                    TaskState.PENDING.value,
+                    now,
+                    now,
+                ),
+            )
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="task.created",
+                aggregate_type="task",
+                aggregate_id=task_id,
+                payload={
+                    "agent_id": selected_agent_id,
+                    "goal_id": goal_id,
+                    "title": normalized_title,
+                    "state": TaskState.PENDING.value,
+                },
+            )
+
+            if resource_created:
+                connection.execute(
+                    "INSERT INTO resources(resource_id, kind, locator, created_at) "
+                    "VALUES (?, 'worktree', ?, ?)",
+                    (selected_resource_id, selected_resource_locator, now),
+                )
+                self._append_event(
+                    connection,
+                    command_id=command_id,
+                    event_type="resource.created",
+                    aggregate_type="resource",
+                    aggregate_id=selected_resource_id,
+                    payload={
+                        "kind": "worktree",
+                        "locator": selected_resource_locator,
+                    },
+                )
+
+            generation = int(
+                connection.execute(
+                    "SELECT COALESCE(MAX(generation), 0) + 1 FROM resource_claims "
+                    "WHERE resource_id = ?",
+                    (selected_resource_id,),
+                ).fetchone()[0]
+            )
+            claim_id = f"claim_{uuid4().hex}"
+            try:
+                connection.execute(
+                    "INSERT INTO resource_claims("
+                    "claim_id, resource_id, owner_task_id, generation, acquired_at, released_at"
+                    ") VALUES (?, ?, ?, ?, ?, NULL)",
+                    (
+                        claim_id,
+                        selected_resource_id,
+                        task_id,
+                        generation,
+                        now,
+                    ),
+                )
+            except sqlite3.IntegrityError as error:
+                raise ResourceConflictError(
+                    f"resource {selected_resource_id} acquired concurrently"
+                ) from error
+
+            self._append_event(
+                connection,
+                command_id=command_id,
+                event_type="resource.claim.acquired",
+                aggregate_type="resource",
+                aggregate_id=selected_resource_id,
+                payload={
+                    "claim_id": claim_id,
+                    "owner_task_id": task_id,
+                    "generation": generation,
+                },
+            )
+
+            return {
+                "task_id": task_id,
+                "goal_id": goal_id,
+                "agent_id": selected_agent_id,
+                "resource_id": selected_resource_id,
+                "claim_id": claim_id,
+                "state": TaskState.PENDING.value,
+                "worktree_locator": selected_resource_locator,
+                "default_agent_created": default_agent_created,
+            }
+
+        return self._execute_command(
+            command_id=command_id,
+            kind="task.provision",
             target_id="task:new",
             payload=payload,
             effect=effect,

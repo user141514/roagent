@@ -17,6 +17,10 @@ class AgentNotFoundError(RuntimeCoreError):
     """A requested managed agent does not exist."""
 
 
+class AgentSelectionRequiredError(RuntimeCoreError):
+    """Runtime cannot choose one active Agent without an explicit selection."""
+
+
 class GoalNotFoundError(RuntimeCoreError):
     """A requested user Goal does not exist."""
 
