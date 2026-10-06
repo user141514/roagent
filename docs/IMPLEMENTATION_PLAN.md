@@ -777,20 +777,36 @@ Acceptance:
 - browser/API test with FakeAgentAdapter proves provision -> run,
 - desktop and narrow layouts preserve the Mission Control hierarchy.
 
-### Checkpoint L — V1.7 provisioning audit
+### Checkpoint L — V1.7 provisioning audit ✅ PASS / ON_PLAN
 
-Run an independent read-only OMP audit.
+Independent OMP review found no correctness blocker and no plan drift.
 
-Audit must attack:
-- partial Task/Resource/Claim/Agent state after provisioning failure,
-- hidden Agent-selection policy or accidental user-Agent lifecycle ownership,
+Audit coverage included:
+- partial Agent/Task/Resource/Claim/event state after provisioning failure,
+- hidden Agent-selection policy,
 - canonical worktree identity bypass,
 - command replay duplication,
-- PENDING abandon accidentally cancelling external work,
-- worktree claim leak after abandon,
-- UI/API compensation logic becoming a second authority,
-- regression of V1.5 UNKNOWN and V1.6 ownership semantics,
-- bilingual/visual work drifting into runtime semantics.
+- PENDING abandon touching external execution,
+- worktree-claim leaks,
+- UI/API compensation or durable ownership truth,
+- regression of V1.5 UNKNOWN/pre-dispatch semantics,
+- regression of V1.6 worktree ownership,
+- bilingual/visual state leaking into Runtime semantics,
+- unrelated Electron scope drift.
 
-Do not accept Checkpoint L until executable gates, real browser evidence and OMP
-review are green.
+Independent executable evidence:
+- focused provisioning/abandon/resource-claim/UNKNOWN/API/CLI checks:
+  **47 passed**,
+- full Python suite: **165 passed**,
+- Ruff: clean,
+- strict TypeScript typecheck: passed,
+- Vite production build: passed,
+- branch-range diff check: clean.
+
+Real browser evidence is recorded in
+`audits/TASK_PROVISIONING_OPERATOR_SMOKE.md`.
+Independent audit evidence is recorded in
+`audits/CHECKPOINT_L_STATUS.md`.
+
+The V1.7 runnable Task-provisioning slice is accepted and complete at its stated
+boundary.
