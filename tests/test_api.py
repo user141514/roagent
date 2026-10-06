@@ -434,6 +434,63 @@ def test_fastapi_supervisor_cancel_route_commits_cancelled_state(tmp_path):
         assert shown.json()["state"] == "cancelled"
 
 
+def test_fastapi_task_provision_and_abandon_are_runtime_core_backed(tmp_path):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "provision-worktree"
+    worktree.mkdir()
+
+    app = create_app(db_path)
+    with TestClient(app) as client:
+        goal = client.post(
+            "/goals",
+            json={
+                "title": "Provision from product intent",
+                "acceptance_criteria": "Task is runnable without manual runtime wiring.",
+            },
+        )
+        assert goal.status_code == 200
+        goal_id = goal.json()["result"]["goal_id"]
+
+        provisioned = client.post(
+            "/tasks/provision",
+            json={
+                "command_id": "api-provision-task",
+                "goal_id": goal_id,
+                "title": "prepare bounded implementation",
+                "worktree_locator": str(worktree),
+            },
+        )
+        assert provisioned.status_code == 200
+        result = provisioned.json()["result"]
+        task_id = result["task_id"]
+        assert result["goal_id"] == goal_id
+        assert result["state"] == "pending"
+        assert result["default_agent_created"] is True
+
+        agents = client.get("/agents")
+        assert agents.status_code == 200
+        assert len(agents.json()) == 1
+        assert agents.json()[0]["name"] == "Local Agent"
+        assert agents.json()[0]["state"] == "active"
+
+        shown = client.get(f"/tasks/{task_id}")
+        assert shown.status_code == 200
+        assert shown.json()["state"] == "pending"
+        assert shown.json()["agent_id"] == result["agent_id"]
+
+        abandoned = client.post(
+            f"/tasks/{task_id}/abandon",
+            json={"command_id": "api-abandon-task"},
+        )
+        assert abandoned.status_code == 200
+        assert abandoned.json()["task_id"] == task_id
+        assert abandoned.json()["state"] == "cancelled"
+        assert abandoned.json()["evidence_observation_id"] is None
+
+        shown = client.get(f"/tasks/{task_id}")
+        assert shown.json()["state"] == "cancelled"
+
+
 def test_fastapi_reconcile_route_delegates_to_runtime_core_and_rejects_stale_incarnation(
     tmp_path,
 ):
@@ -511,6 +568,8 @@ def test_openapi_has_execution_and_reconciliation_routes_but_no_direct_terminal_
     app = create_app(tmp_path / "runtime.sqlite3")
     paths = app.openapi()["paths"]
 
+    assert "/tasks/provision" in paths
+    assert "/tasks/{task_id}/abandon" in paths
     assert "/tasks/{task_id}/run" in paths
     assert "/tasks/{task_id}/cancel" in paths
     assert "/tasks/{task_id}/reconcile" in paths

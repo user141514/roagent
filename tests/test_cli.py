@@ -496,6 +496,76 @@ def test_cli_topic_operator_flow_is_runtime_core_backed(tmp_path, capsys):
     assert removed["result"]["removed"] is True
 
 
+def test_cli_task_provision_and_abandon_are_runtime_core_backed(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+    worktree = tmp_path / "provision-worktree"
+    worktree.mkdir()
+
+    goal_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "goal",
+        "create",
+        "--title",
+        "Provision from CLI",
+        "--acceptance-criteria",
+        "Task is runnable without manual runtime wiring.",
+    )["result"]["goal_id"]
+
+    provisioned = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "provision",
+        "--goal-id",
+        goal_id,
+        "--title",
+        "prepare bounded implementation",
+        "--worktree-locator",
+        str(worktree),
+        "--command-id",
+        "cli-provision-task",
+    )
+    task_id = provisioned["result"]["task_id"]
+    assert provisioned["result"]["state"] == "pending"
+    assert provisioned["result"]["default_agent_created"] is True
+
+    agents = _run_cli(capsys, "--db", db, "agent", "list")
+    assert len(agents) == 1
+    assert agents[0]["name"] == "Local Agent"
+    assert agents[0]["state"] == "active"
+
+    abandoned = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "abandon",
+        "--task-id",
+        task_id,
+        "--command-id",
+        "cli-abandon-task",
+    )
+    assert abandoned["result"] == {
+        "state": "cancelled",
+        "task_id": task_id,
+    }
+
+    shown = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "show",
+        "--task-id",
+        task_id,
+    )
+    assert shown["state"] == "cancelled"
+    assert shown["evidence_observation_id"] is None
+
+
 def test_cli_reconcile_requires_explicit_quiescence_confirmation_and_uses_runtime_core(
     tmp_path,
     capsys,

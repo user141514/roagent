@@ -84,6 +84,17 @@ def build_parser() -> argparse.ArgumentParser:
     create_task.add_argument("--title", required=True)
     create_task.add_argument("--command-id")
 
+    provision_task = task_sub.add_parser("provision")
+    provision_task.add_argument("--goal-id", required=True)
+    provision_task.add_argument("--title", required=True)
+    provision_task.add_argument("--worktree-locator", required=True)
+    provision_task.add_argument("--agent-id")
+    provision_task.add_argument("--command-id")
+
+    abandon_task = task_sub.add_parser("abandon")
+    abandon_task.add_argument("--task-id", required=True)
+    abandon_task.add_argument("--command-id")
+
     show_task = task_sub.add_parser("show")
     show_task.add_argument("--task-id", required=True)
     task_sub.add_parser("list")
@@ -271,6 +282,19 @@ def main(argv: list[str] | None = None) -> int:
                     agent_id=args.agent_id,
                     title=args.title,
                     goal_id=args.goal_id,
+                )
+            elif args.action == "provision":
+                result = runtime.provision_task(
+                    command_id=_command_id(args.command_id),
+                    goal_id=args.goal_id,
+                    title=args.title,
+                    worktree_locator=args.worktree_locator,
+                    agent_id=args.agent_id,
+                )
+            elif args.action == "abandon":
+                result = runtime.abandon_pending_task(
+                    command_id=_command_id(args.command_id),
+                    task_id=args.task_id,
                 )
             elif args.action == "reconcile":
                 result = runtime.reconcile_stranded_task(

@@ -75,6 +75,13 @@ class TaskCreateRequest(CommandRequest):
     goal_id: str | None = None
 
 
+class TaskProvisionRequest(CommandRequest):
+    goal_id: str
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    worktree_locator: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    agent_id: str | None = None
+
+
 class TaskReconcileRequest(CommandRequest):
     incarnation_id: Annotated[str, StringConstraints(min_length=1)]
     external_effect_quiescent: Literal[True]
@@ -482,9 +489,37 @@ def create_app(
             )
         )
 
+    @app.post("/tasks/provision", response_model=CommandReceiptView)
+    async def provision_task(
+        body: TaskProvisionRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        return _receipt(
+            _runtime(request).provision_task(
+                command_id=_command_id(body.command_id),
+                goal_id=body.goal_id,
+                title=body.title,
+                worktree_locator=body.worktree_locator,
+                agent_id=body.agent_id,
+            )
+        )
+
     @app.get("/tasks/{task_id}", response_model=TaskView)
     async def get_task(task_id: str, request: Request) -> TaskView:
         return _task(_runtime(request).get_task(task_id))
+
+    @app.post("/tasks/{task_id}/abandon", response_model=TaskView)
+    async def abandon_task(
+        task_id: str,
+        body: CommandRequest,
+        request: Request,
+    ) -> TaskView:
+        runtime = _runtime(request)
+        runtime.abandon_pending_task(
+            command_id=_command_id(body.command_id),
+            task_id=task_id,
+        )
+        return _task(runtime.get_task(task_id))
 
     @app.post("/tasks/{task_id}/run", response_model=TaskView)
     async def run_task(task_id: str, request: Request) -> TaskView:

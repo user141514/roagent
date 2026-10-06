@@ -558,6 +558,53 @@
         "title": "TaskCreateRequest",
         "type": "object"
       },
+      "TaskProvisionRequest": {
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id"
+          },
+          "goal_id": {
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "worktree_locator": {
+            "minLength": 1,
+            "title": "Worktree Locator",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal_id",
+          "title",
+          "worktree_locator"
+        ],
+        "title": "TaskProvisionRequest",
+        "type": "object"
+      },
       "TaskReconcileRequest": {
         "properties": {
           "command_id": {
@@ -1806,6 +1853,44 @@
         "summary": "Create Task"
       }
     },
+    "/tasks/provision": {
+      "post": {
+        "operationId": "provision_task_tasks_provision_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskProvisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceiptView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Provision Task"
+      }
+    },
     "/tasks/{task_id}": {
       "get": {
         "operationId": "get_task_tasks__task_id__get",
@@ -1843,6 +1928,55 @@
           }
         },
         "summary": "Get Task"
+      }
+    },
+    "/tasks/{task_id}/abandon": {
+      "post": {
+        "operationId": "abandon_task_tasks__task_id__abandon_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Abandon Task"
       }
     },
     "/tasks/{task_id}/artifacts": {

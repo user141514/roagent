@@ -748,7 +748,7 @@ Acceptance:
 - command replay creates no duplicates,
 - provisioning never starts external execution.
 
-### Task 15.3 — CLI + FastAPI + generated client
+### Task 15.3 — CLI + FastAPI + generated client ✅
 
 Expose only thin adapters for provisioning and pending abandonment.
 
