@@ -284,11 +284,11 @@ current state and incarnation, require explicit confirmation, submit the
 Runtime Core-backed API command, and replace local display state from the
 returned authoritative Task projection.
 
-### Checkpoint F — Post-V1 recovery audit
+### Checkpoint F — Post-V1 recovery audit ✅ PASS / ON_PLAN
 
-Run an independent read-only audit after the vertical slice is green.
+Independent OMP review found no correctness blocker and no plan drift.
 
-Audit must attack:
+Audit coverage included:
 - stale-incarnation recovery,
 - accidental reconciliation of a live execution,
 - duplicate command replay,
@@ -296,3 +296,16 @@ Audit must attack:
 - adapter/UI bypass,
 - any path that can fabricate `succeeded`,
 - scope drift beyond `docs/RUNTIME_V1_1_RECOVERY_SPEC.md`.
+
+Independent executable evidence:
+- targeted recovery/API/CLI checks: **20 passed**,
+- full Python suite: **105 passed**,
+- ruff: clean,
+- strict TypeScript typecheck: passed,
+- Vite production build: passed,
+- diff check: clean.
+
+Evidence is recorded in `audits/CHECKPOINT_F_STATUS.md`.
+
+The V1.1 stranded-execution recovery slice is accepted and complete at its
+stated boundary.
