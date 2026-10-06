@@ -9,6 +9,7 @@ from roagent.runtime_core.models import ActionTask
 from .adapter import (
     AdapterCancellation,
     AdapterExecution,
+    AdapterExecutionContext,
     AdapterFeedback,
     AdapterObservation,
 )
@@ -32,7 +33,7 @@ class FakeAgentAdapter:
     def disappear(self) -> None:
         self._lost = True
 
-    async def start_task(self, task: ActionTask) -> AdapterExecution:
+    async def start_task(self, context: AdapterExecutionContext) -> AdapterExecution:
         return AdapterExecution(feedback=self._feedback, result=dict(self._result))
 
     async def cancel_task(self, task: ActionTask) -> AdapterCancellation:

@@ -158,8 +158,8 @@ Checkpoint B and the minimal operator surfaces unblock one real provider integra
 ### Task 5.1 — Single worktree execution binding ✅
 Runtime Core now enforces at most one active `worktree` ResourceClaim per Task, rejects a second worktree claim transactionally, fails closed if historical state somehow contains multiple active worktrees, and exposes `get_task_worktree_binding(task_id)` as a read-only projection containing the exact claim/resource/locator needed by Supervisor.
 
-### Task 5.2 — Adapter execution context + Codex exec start/result
-Pass the authoritative worktree binding into AgentAdapter through an explicit execution context. Implement one Codex CLI adapter using `codex exec --json`; parse machine events without leaking provider event types into Runtime Core.
+### Task 5.2 — Adapter execution context + Codex exec start/result ✅
+Supervisor now constructs an explicit `AdapterExecutionContext` from the started ActionTask plus Runtime Core's authoritative single-worktree binding and passes only that context into `AgentAdapter.start_task`. `CodexExecAdapter` runs `codex exec --json --ephemeral --sandbox workspace-write` in that bound worktree, accepts the current Codex JSONL contract including transient error/reconnect events, requires a final `agent_message` plus `turn.completed`, and normalizes provider output into generic feedback/result data. Provider event/session types do not enter Runtime Core.
 
 ### Task 5.3 — Codex cancel/observe + process registry + lease renewal
 Bind one live subprocess to Task incarnation, support conservative cancellation and explicit loss observation, and renew the existing liveliness lease while the process is proven alive.

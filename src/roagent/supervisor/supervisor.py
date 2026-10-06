@@ -6,7 +6,7 @@ from roagent.runtime_core.errors import ExternalEffectUnknownError, RuntimeInvar
 from roagent.runtime_core.models import TaskState
 from roagent.runtime_core.runtime import RuntimeCore
 
-from .adapter import AgentAdapter
+from .adapter import AdapterExecutionContext, AgentAdapter
 
 
 class Supervisor:
@@ -37,7 +37,14 @@ class Supervisor:
                 f"task {task_id} projection disagrees with start receipt execution {incarnation_id}"
             )
 
-        execution = await self._adapter.start_task(task)
+        worktree = self._runtime.get_task_worktree_binding(task_id)
+        if worktree.task_id != task_id or worktree.kind != "worktree":
+            raise RuntimeInvariantError(
+                f"task {task_id} has invalid worktree execution binding"
+            )
+        execution = await self._adapter.start_task(
+            AdapterExecutionContext(task=task, worktree=worktree)
+        )
         for index, feedback in enumerate(execution.feedback, start=1):
             self._runtime.record_task_feedback(
                 command_id=f"supervisor:{task_id}:feedback:{index}",

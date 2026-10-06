@@ -5,13 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from roagent.runtime_core.models import ActionTask
+from roagent.runtime_core.models import ActionTask, ResourceBinding
 
 
 @dataclass(frozen=True, slots=True)
 class AdapterFeedback:
     message: str
     payload: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class AdapterExecutionContext:
+    task: ActionTask
+    worktree: ResourceBinding
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,8 +37,8 @@ class AdapterObservation:
 
 
 class AgentAdapter(Protocol):
-    async def start_task(self, task: ActionTask) -> AdapterExecution:
-        """Execute one task and return adapter-observed feedback/result."""
+    async def start_task(self, context: AdapterExecutionContext) -> AdapterExecution:
+        """Execute one task inside the authoritative Runtime Core worktree binding."""
 
     async def cancel_task(self, task: ActionTask) -> AdapterCancellation:
         """Request cancellation of one active task execution."""

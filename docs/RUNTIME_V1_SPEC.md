@@ -201,14 +201,21 @@ Transactions must keep state mutation and its corresponding event/receipt consis
 
 Checkpoint A uses the smallest adapter contract needed to prove one restart-safe external execution. Phase 3 adds control operations only when their owning runtime semantics exist.
 
-After Task 3.3 the contract is:
+After Task 5.2 the start contract is bound to an explicit execution context:
 
 ```python
+@dataclass(frozen=True)
+class AdapterExecutionContext:
+    task: ActionTask
+    worktree: ResourceBinding
+
 class AgentAdapter(Protocol):
-    async def start_task(self, task: ActionTask) -> AdapterExecution: ...
+    async def start_task(self, context: AdapterExecutionContext) -> AdapterExecution: ...
     async def cancel_task(self, task: ActionTask) -> AdapterCancellation: ...
     async def observe_task(self, task: ActionTask) -> AdapterObservation: ...
 ```
+
+The Supervisor creates this context only from Runtime Core projections after the Task start command has been accepted. The worktree binding is therefore the authoritative active `worktree` ResourceClaim for that Task, not an adapter/UI supplied path.
 
 Cancellation is two-phase and remains Runtime Core authoritative:
 
@@ -241,7 +248,7 @@ Lease expiry alone is never terminal evidence. The loss observation must match t
 
 Configure/stop remain deferred until an owning V1 transition requires them. V1 does not add empty speculative control methods.
 
-V1 starts with `FakeAgentAdapter` only; its `disappear()` switch is used to prove the process-loss path. Real Codex/Claude/OpenCode adapters remain out of scope until the kernel failure/liveness checkpoint passes.
+The first real provider adapter is `CodexExecAdapter`. It runs `codex exec --json --ephemeral --sandbox workspace-write -C <bound-worktree> <task-title>` and normalizes provider JSONL into generic `AdapterFeedback` plus `{"text": ...}` result data. Provider thread ids, raw event types, usage payloads and provider lifecycle state are not written into Runtime Core. Cancellation, process tracking and lease renewal remain Task 5.3 work.
 
 ## First vertical slice
 
