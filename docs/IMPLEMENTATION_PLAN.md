@@ -194,5 +194,21 @@ The planned local policy subset is now enforced without a new daemon or transpor
 ### Task 6.5 — In-process wakeup projection ✅
 Runtime Core now accepts an optional in-process Topic wakeup sink and emits `TopicWakeup` values only after a newly accepted publish command has committed. Reliable wakeups carry the durable `delivery_id`; best-effort wakeups carry no delivery and remain lossy. Command replay emits no duplicate wakeup, listener failures cannot roll back committed message/delivery state, and restart does not replay historical wakeups. `InProcessTopicWakeupHub` stores only live listener bindings; SQLite TopicMessage/TopicDelivery state remains authoritative.
 
-## Checkpoint D — Mandatory independent audit
-Repeat code/architecture and plan-drift audits before exposing Topic mutation controls in Mission Control or adding a distributed transport.
+## Checkpoint D — Mandatory independent audit ✅ PASS / ON_PLAN
+
+Independent read-only Orca audits at candidate `1433d4b` found no correctness blocker and no plan drift. Evidence and non-blocking risks are recorded in `audits/CHECKPOINT_D_STATUS.md`.
+
+Local Topic / Channel V1 is now an audited kernel primitive.
+
+## Phase 7 — Topic operator surfaces
+
+Keep the existing single-owner architecture. Distributed transport remains deferred.
+
+### Task 7.1 — CLI + FastAPI Topic controls
+Expose only Runtime Core-owned Topic operations and projections: create Topic, subscribe/unsubscribe, publish, acknowledge delivery, inspect retained messages, pending deliveries and deadline status. Do not add a second message state owner or UI-local delivery truth.
+
+### Task 7.2 — Regenerate typed runtime client
+Regenerate the OpenAPI-derived TypeScript schema/client and keep the codegen freshness check authoritative.
+
+### Task 7.3 — Minimal Mission Control Topic panel
+Add a small Topic/Channel panel to the existing React inspector for local Topic operations and delivery inspection. No distributed transport, workflow canvas or polished orchestration UI.

@@ -128,7 +128,7 @@ Task 6.2 does not acknowledge, consume, expire, drop or retry deliveries.
 
 Task 6.3 adds explicit acknowledgement for durable per-subscriber deliveries.
 
-A delivery is pending exactly while `acknowledged_at IS NULL`. A subscriber discovers work through the Runtime Core pending-delivery projection and acknowledges by stable `delivery_id` plus its own stable `subscriber_agent_id`.
+A delivery is durably unacknowledged while `acknowledged_at IS NULL`. The Runtime Core pending-work projection additionally applies ChannelPolicy eligibility such as TTL, so an unacknowledged but expired delivery is no longer pending work. A subscriber acknowledges by stable `delivery_id` plus its own stable `subscriber_agent_id`.
 
 Rules:
 - only the subscriber bound into the delivery may acknowledge it,
