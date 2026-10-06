@@ -30,6 +30,9 @@ def test_runtime_client_contract_keeps_execution_evidence_routes_private():
     paths = schema["paths"]
 
     assert "/tasks/{task_id}" in paths
+    assert "/tasks/{task_id}/artifacts" in paths
+    assert "/artifacts" in paths
+    assert "/artifacts/{artifact_id}" in paths
     assert "/events" in paths
     assert "/leases/{lease_id}" in paths
 
@@ -38,3 +41,7 @@ def test_runtime_client_contract_keeps_execution_evidence_routes_private():
         assert "/succeed" not in path
         assert "/fail" not in path
         assert "/cancel-confirm" not in path
+        assert "/upload" not in path
+        assert "/download" not in path
+        assert "/discover" not in path
+        assert "/delete" not in path

@@ -424,7 +424,7 @@ Acceptance:
 - Artifact registration does not mutate Goal, ResourceClaim, Lease, Topic or
   Agent lifecycle state.
 
-### Task 11.3 — CLI + FastAPI + generated client
+### Task 11.3 — CLI + FastAPI + generated client ✅
 
 Expose only Runtime Core Artifact reference commands/projections.
 

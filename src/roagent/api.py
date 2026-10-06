@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .runtime_core.errors import (
     AgentNotFoundError,
+    ArtifactNotFoundError,
     GoalNotFoundError,
     LeaseNotFoundError,
     ObservationNotFoundError,
@@ -27,6 +28,7 @@ from .runtime_core.errors import (
 )
 from .runtime_core.models import (
     ActionTask,
+    Artifact,
     ChannelDurability,
     ChannelHistory,
     ChannelPolicy,
@@ -57,6 +59,13 @@ class AgentCreateRequest(CommandRequest):
 class GoalCreateRequest(CommandRequest):
     title: str
     acceptance_criteria: str
+
+
+class ArtifactCreateRequest(CommandRequest):
+    task_id: str
+    name: str
+    kind: str
+    locator: str
 
 
 class TaskCreateRequest(CommandRequest):
@@ -118,6 +127,17 @@ class GoalView(BaseModel):
     goal_id: str
     title: str
     acceptance_criteria: str
+    created_at: str
+
+
+class ArtifactView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    artifact_id: str
+    task_id: str
+    name: str
+    kind: str
+    locator: str
     created_at: str
 
 
@@ -225,6 +245,7 @@ class HealthView(BaseModel):
 
 _NOT_FOUND = (
     AgentNotFoundError,
+    ArtifactNotFoundError,
     GoalNotFoundError,
     TaskNotFoundError,
     ResourceNotFoundError,
@@ -251,6 +272,10 @@ def _receipt(value: CommandReceipt) -> CommandReceiptView:
 
 def _goal(value: Goal) -> GoalView:
     return GoalView.model_validate(value)
+
+
+def _artifact(value: Artifact) -> ArtifactView:
+    return ArtifactView.model_validate(value)
 
 
 def _task(value: ActionTask) -> TaskView:
@@ -388,6 +413,29 @@ def create_app(
     @app.get("/goals/{goal_id}/tasks", response_model=list[TaskView])
     async def list_goal_tasks(goal_id: str, request: Request) -> list[TaskView]:
         return [_task(item) for item in _runtime(request).list_goal_tasks(goal_id)]
+
+    @app.post("/artifacts", response_model=CommandReceiptView)
+    async def create_artifact(
+        body: ArtifactCreateRequest,
+        request: Request,
+    ) -> CommandReceiptView:
+        return _receipt(
+            _runtime(request).create_artifact(
+                command_id=_command_id(body.command_id),
+                task_id=body.task_id,
+                name=body.name,
+                kind=body.kind,
+                locator=body.locator,
+            )
+        )
+
+    @app.get("/artifacts/{artifact_id}", response_model=ArtifactView)
+    async def get_artifact(artifact_id: str, request: Request) -> ArtifactView:
+        return _artifact(_runtime(request).get_artifact(artifact_id))
+
+    @app.get("/tasks/{task_id}/artifacts", response_model=list[ArtifactView])
+    async def list_task_artifacts(task_id: str, request: Request) -> list[ArtifactView]:
+        return [_artifact(item) for item in _runtime(request).list_task_artifacts(task_id)]
 
     @app.post("/tasks", response_model=CommandReceiptView)
     async def create_task(

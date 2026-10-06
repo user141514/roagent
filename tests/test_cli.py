@@ -137,6 +137,76 @@ def test_cli_goal_operator_flow_is_runtime_core_backed(tmp_path, capsys):
     assert goal_tasks[0]["goal_id"] == goal_id
 
 
+def test_cli_artifact_operator_flow_is_runtime_core_backed(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+
+    agent_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "agent",
+        "create",
+        "--name",
+        "worker",
+    )["result"]["agent_id"]
+    _run_cli(capsys, "--db", db, "agent", "configure", "--agent-id", agent_id)
+    _run_cli(capsys, "--db", db, "agent", "activate", "--agent-id", agent_id)
+    task_id = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "create",
+        "--agent-id",
+        agent_id,
+        "--title",
+        "produce report",
+    )["result"]["task_id"]
+
+    created = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "artifact",
+        "create",
+        "--task-id",
+        task_id,
+        "--name",
+        "report.md",
+        "--kind",
+        "file",
+        "--locator",
+        "E:/worktree/report.md",
+        "--command-id",
+        "cli-artifact-create",
+    )
+    artifact_id = created["result"]["artifact_id"]
+
+    shown = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "artifact",
+        "show",
+        "--artifact-id",
+        artifact_id,
+    )
+    assert shown["artifact_id"] == artifact_id
+    assert shown["task_id"] == task_id
+    assert shown["locator"] == "E:/worktree/report.md"
+
+    task_artifacts = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "artifact",
+        "task",
+        "--task-id",
+        task_id,
+    )
+    assert [item["artifact_id"] for item in task_artifacts] == [artifact_id]
+
+
 def test_cli_resource_claim_and_events_are_runtime_core_backed(tmp_path, capsys):
     db = str(tmp_path / "runtime.sqlite3")
 

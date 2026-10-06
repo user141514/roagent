@@ -110,6 +110,22 @@ def build_parser() -> argparse.ArgumentParser:
     goal_tasks = goal_sub.add_parser("tasks")
     goal_tasks.add_argument("--goal-id", required=True)
 
+    artifact = sub.add_parser("artifact")
+    artifact_sub = artifact.add_subparsers(dest="action", required=True)
+
+    create_artifact = artifact_sub.add_parser("create")
+    create_artifact.add_argument("--task-id", required=True)
+    create_artifact.add_argument("--name", required=True)
+    create_artifact.add_argument("--kind", required=True)
+    create_artifact.add_argument("--locator", required=True)
+    create_artifact.add_argument("--command-id")
+
+    show_artifact = artifact_sub.add_parser("show")
+    show_artifact.add_argument("--artifact-id", required=True)
+
+    task_artifacts = artifact_sub.add_parser("task")
+    task_artifacts.add_argument("--task-id", required=True)
+
     resource = sub.add_parser("resource")
     resource_sub = resource.add_subparsers(dest="action", required=True)
 
@@ -271,6 +287,22 @@ def main(argv: list[str] | None = None) -> int:
                 result = runtime.list_goals()
             else:
                 result = runtime.list_goal_tasks(args.goal_id)
+            _emit(result)
+            return 0
+
+        if args.group == "artifact":
+            if args.action == "create":
+                result = runtime.create_artifact(
+                    command_id=_command_id(args.command_id),
+                    task_id=args.task_id,
+                    name=args.name,
+                    kind=args.kind,
+                    locator=args.locator,
+                )
+            elif args.action == "show":
+                result = runtime.get_artifact(args.artifact_id)
+            else:
+                result = runtime.list_task_artifacts(args.task_id)
             _emit(result)
             return 0
 

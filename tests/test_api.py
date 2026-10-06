@@ -153,6 +153,59 @@ def test_fastapi_goal_operator_flow_uses_runtime_core_semantics(tmp_path):
         assert missing.json()["detail"]["code"] == "GoalNotFoundError"
 
 
+def test_fastapi_artifact_operator_flow_uses_runtime_core_semantics(tmp_path):
+    app = create_app(tmp_path / "runtime.sqlite3")
+    with TestClient(app) as client:
+        agent_id = client.post("/agents", json={"name": "worker"}).json()["result"]["agent_id"]
+        client.post(f"/agents/{agent_id}/configure", json={})
+        client.post(f"/agents/{agent_id}/activate", json={})
+        task_id = client.post(
+            "/tasks",
+            json={"agent_id": agent_id, "title": "produce report"},
+        ).json()["result"]["task_id"]
+
+        created = client.post(
+            "/artifacts",
+            json={
+                "task_id": task_id,
+                "name": "  report.md  ",
+                "kind": "  file  ",
+                "locator": "  E:/worktree/report.md  ",
+                "command_id": "api-artifact-create",
+            },
+        )
+        assert created.status_code == 200
+        artifact_id = created.json()["result"]["artifact_id"]
+        assert created.json()["result"]["name"] == "report.md"
+        assert created.json()["result"]["kind"] == "file"
+        assert created.json()["result"]["locator"] == "E:/worktree/report.md"
+
+        shown = client.get(f"/artifacts/{artifact_id}")
+        assert shown.status_code == 200
+        assert shown.json()["artifact_id"] == artifact_id
+        assert shown.json()["task_id"] == task_id
+
+        task_artifacts = client.get(f"/tasks/{task_id}/artifacts")
+        assert task_artifacts.status_code == 200
+        assert [item["artifact_id"] for item in task_artifacts.json()] == [artifact_id]
+
+        missing = client.get("/artifacts/artifact_missing")
+        assert missing.status_code == 404
+        assert missing.json()["detail"]["code"] == "ArtifactNotFoundError"
+
+        missing_task = client.post(
+            "/artifacts",
+            json={
+                "task_id": "task_missing",
+                "name": "missing",
+                "kind": "file",
+                "locator": "E:/missing",
+            },
+        )
+        assert missing_task.status_code == 404
+        assert missing_task.json()["detail"]["code"] == "TaskNotFoundError"
+
+
 def test_fastapi_topic_operator_flow_uses_runtime_core_semantics(tmp_path):
     app = create_app(tmp_path / "runtime.sqlite3")
     with TestClient(app) as client:
