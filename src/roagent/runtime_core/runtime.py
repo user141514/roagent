@@ -2337,6 +2337,7 @@ class RuntimeCore:
         return [self.get_task(row["task_id"]) for row in rows]
 
     def list_task_feedback(self, task_id: str) -> list[TaskFeedback]:
+        self.get_task(task_id)
         rows = self.__store.fetchall(
             "SELECT feedback_id, task_id, sequence, message, payload_json, created_at "
             "FROM task_feedback WHERE task_id = ? ORDER BY sequence",

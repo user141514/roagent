@@ -601,6 +601,45 @@
         "title": "TaskCreateRequest",
         "type": "object"
       },
+      "TaskFeedbackView": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "feedback_id": {
+            "title": "Feedback Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback_id",
+          "task_id",
+          "sequence",
+          "message",
+          "payload",
+          "created_at"
+        ],
+        "title": "TaskFeedbackView",
+        "type": "object"
+      },
       "TaskProvisionRequest": {
         "properties": {
           "agent_id": {
@@ -2102,6 +2141,49 @@
           }
         },
         "summary": "Cancel Task"
+      }
+    },
+    "/tasks/{task_id}/feedback": {
+      "get": {
+        "operationId": "list_task_feedback_tasks__task_id__feedback_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskFeedbackView"
+                  },
+                  "title": "Response List Task Feedback Tasks  Task Id  Feedback Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Task Feedback"
       }
     },
     "/tasks/{task_id}/reconcile": {

@@ -1857,6 +1857,114 @@ code {
   justify-self: start;
 }
 
+.task-outcome-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 16px 20px 0;
+}
+
+.task-outcome-card {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #e2e3df;
+  border-radius: 10px;
+  background: #fafaf8;
+}
+
+.task-outcome-heading {
+  margin-bottom: 10px;
+}
+
+.task-outcome-heading h4 {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+}
+
+.task-outcome-json pre,
+.task-feedback-payload pre {
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid #e3e4e0;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fff;
+  color: #343630;
+  font: 9.5px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-outcome-empty {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  color: #686964;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.task-outcome-empty span {
+  color: #8a8b85;
+  font-size: 9.5px;
+}
+
+.task-outcome-error {
+  border: 1px solid #efc7c3;
+  border-radius: 8px;
+  padding: 9px 10px;
+  background: #fff7f6;
+  color: #8d2b24;
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.task-feedback-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.task-feedback-list li {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid #e4e4e0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.task-feedback-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #7a7b75;
+  font: 8.5px/1.35 var(--mono);
+}
+
+.task-feedback-heading time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-feedback-list p {
+  margin: 0;
+  color: #373934;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
 .task-worktree-binding {
   display: flex;
   align-items: center;
@@ -2253,6 +2361,11 @@ code {
   .runtime-owned-chip {
     justify-self: start;
     text-align: left;
+  }
+
+  .task-outcome-grid {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 14px;
   }
 
   .task-worktree-binding {

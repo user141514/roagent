@@ -99,6 +99,9 @@ def build_parser() -> argparse.ArgumentParser:
     show_task.add_argument("--task-id", required=True)
     task_sub.add_parser("list")
 
+    task_feedback = task_sub.add_parser("feedback")
+    task_feedback.add_argument("--task-id", required=True)
+
     reconcile_task = task_sub.add_parser("reconcile")
     reconcile_task.add_argument("--task-id", required=True)
     reconcile_task.add_argument("--incarnation-id", required=True)
@@ -325,6 +328,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             elif args.action == "show":
                 result = runtime.get_task(args.task_id)
+            elif args.action == "feedback":
+                result = runtime.list_task_feedback(args.task_id)
             else:
                 result = runtime.list_tasks()
             _emit(result)

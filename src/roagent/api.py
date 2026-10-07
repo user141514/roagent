@@ -39,6 +39,7 @@ from .runtime_core.models import (
     Goal,
     LivelinessLease,
     ManagedAgent,
+    TaskFeedback,
     Topic,
     TopicDelivery,
     TopicMessage,
@@ -173,6 +174,17 @@ class TaskView(BaseModel):
     evidence_observation_id: str | None
     created_at: str
     updated_at: str
+
+
+class TaskFeedbackView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    feedback_id: str
+    task_id: str
+    sequence: int
+    message: str
+    payload: dict[str, Any]
+    created_at: str
 
 
 class ChannelPolicyView(BaseModel):
@@ -315,6 +327,10 @@ def _artifact(value: Artifact) -> ArtifactView:
 
 def _task(value: ActionTask) -> TaskView:
     return TaskView.model_validate(value)
+
+
+def _task_feedback(value: TaskFeedback) -> TaskFeedbackView:
+    return TaskFeedbackView.model_validate(value)
 
 
 def _topic(value: Topic) -> TopicView:
@@ -528,6 +544,16 @@ def create_app(
         return ResourceBindingView.model_validate(
             _runtime(request).get_task_worktree_binding(task_id)
         )
+
+    @app.get("/tasks/{task_id}/feedback", response_model=list[TaskFeedbackView])
+    async def list_task_feedback(
+        task_id: str,
+        request: Request,
+    ) -> list[TaskFeedbackView]:
+        return [
+            _task_feedback(item)
+            for item in _runtime(request).list_task_feedback(task_id)
+        ]
 
     @app.post("/tasks/{task_id}/abandon", response_model=TaskView)
     async def abandon_task(

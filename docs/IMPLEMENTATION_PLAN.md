@@ -1109,3 +1109,58 @@ backend/operator regressions.
 Checkpoint Q is accepted after 21 focused post-dispatch/UNKNOWN/Codex tests,
 195 green Python tests, full frontend/static gates, live API + Mission Control +
 restart evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 21 — Durable Task outcome surface
+
+Authority: `docs/MISSION_CONTROL_TASK_OUTCOME_V1_SPEC.md`.
+
+This slice exposes already-durable Task results and feedback through the normal
+operator surfaces without introducing a new execution or streaming path.
+
+### Task 21.1 — Feedback projection parity ✅
+
+Make Task feedback a consistent read-only nested resource.
+
+Acceptance:
+- missing Task raises `TaskNotFoundError`,
+- existing Task with no feedback returns an empty list,
+- CLI exposes `task feedback --task-id`,
+- FastAPI exposes `GET /tasks/{task_id}/feedback`,
+- OpenAPI/generated TypeScript client include the route and `TaskFeedbackView`,
+- ordering remains Runtime Core sequence order.
+
+### Task 21.2 — Mission Control result and feedback ✅
+
+Render the durable Task result and ordered feedback directly in the selected
+Task sheet.
+
+Acceptance:
+- result comes only from `TaskView.result`,
+- feedback comes only from the read-only feedback endpoint,
+- normalized payloads are visible,
+- feedback uses an independent selection gate and cannot leak across Tasks,
+- no feedback/result value becomes lifecycle authority.
+
+### Task 21.3 — Restarted real-browser outcome acceptance ✅
+
+Seed a SUCCEEDED Task through Runtime Core + Supervisor + FakeAgentAdapter, close
+that execution context, serve the same SQLite database, and inspect the built
+Mission Control in a real Edge tab.
+
+Acceptance:
+- SUCCEEDED state reconstructs after restart,
+- durable result is visible,
+- two feedback records appear in sequence with payloads,
+- no active worktree remains,
+- browser does not need Events/Inspector to understand the execution outcome.
+
+### Checkpoint R — Task outcome authority audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking lifecycle inference from result
+or feedback, missing-Task ambiguity, feedback ordering, stale cross-selection
+responses, raw provider-private data exposure, generated-client drift, and
+streaming/logging scope creep.
+
+Checkpoint R is accepted after projection/API/CLI/generated-client coverage,
+16 frontend tests, 198 green Python tests, full static gates, restarted real-browser
+outcome evidence, and independent read-only OMP review: **PASS / ON_PLAN**.

@@ -35,6 +35,7 @@ type AgentView = components["schemas"]["AgentView"];
 type GoalView = components["schemas"]["GoalView"];
 type ArtifactView = components["schemas"]["ArtifactView"];
 type TaskView = components["schemas"]["TaskView"];
+type TaskFeedbackView = components["schemas"]["TaskFeedbackView"];
 type EventView = components["schemas"]["EventView"];
 type CommandReceiptView = components["schemas"]["CommandReceiptView"];
 type ResourceBindingView = components["schemas"]["ResourceBindingView"];
@@ -89,6 +90,10 @@ export function App() {
     () => createSelectedTaskDetailGate(),
     [],
   );
+  const selectedTaskFeedbackGate = useMemo(
+    () => createSelectedTaskDetailGate(),
+    [],
+  );
   const [health, setHealth] = useState<unknown>({ status: "loading" });
   const [activeView, setActiveView] = useState<WorkspaceKey>("overview");
   const [agents, setAgents] = useState<AgentView[]>([]);
@@ -114,6 +119,8 @@ export function App() {
   const selectedTaskIdRef = useRef("");
   const [task, setTask] = useState<TaskView | null>(null);
   const [taskWorktree, setTaskWorktree] = useState<ResourceBindingView | null>(null);
+  const [taskFeedback, setTaskFeedback] = useState<TaskFeedbackView[]>([]);
+  const [taskFeedbackError, setTaskFeedbackError] = useState("");
   const [taskError, setTaskError] = useState("");
   const [taskActionMessage, setTaskActionMessage] = useState("");
   const [reconcileReason, setReconcileReason] = useState("");
@@ -268,6 +275,32 @@ export function App() {
     setTaskWorktree(null);
   }
 
+  async function loadTaskFeedback(id: string) {
+    const ticket = selectedTaskFeedbackGate.begin(id);
+    const { data, error } = await client.GET("/tasks/{task_id}/feedback", {
+      params: { path: { task_id: id } },
+    });
+
+    if (!selectedTaskFeedbackGate.canCommit(ticket, selectedTaskIdRef.current)) {
+      return;
+    }
+
+    if (error) {
+      setTaskFeedback([]);
+      setTaskFeedbackError(errorText(error));
+      return;
+    }
+
+    setTaskFeedback(data ?? []);
+    setTaskFeedbackError("");
+  }
+
+  function clearSelectedTaskFeedback() {
+    selectedTaskFeedbackGate.invalidate();
+    setTaskFeedback([]);
+    setTaskFeedbackError("");
+  }
+
   async function loadGoal(id: string) {
     setGoalError("");
     setGoalId(id);
@@ -378,6 +411,7 @@ export function App() {
     setTaskError("");
     setTask(null);
     clearSelectedTaskWorktree();
+    clearSelectedTaskFeedback();
     setTaskId(id);
     selectedTaskIdRef.current = id;
 
@@ -395,11 +429,12 @@ export function App() {
       return;
     }
 
-    if (taskOwnsActiveWorktree(loadedTask.state)) {
-      await loadTaskWorktree(id);
-    } else {
-      clearSelectedTaskWorktree();
-    }
+    await Promise.all([
+      loadTaskFeedback(id),
+      taskOwnsActiveWorktree(loadedTask.state)
+        ? loadTaskWorktree(id)
+        : Promise.resolve(clearSelectedTaskWorktree()),
+    ]);
     setReconcileReason("");
     setReconcileConfirmed(false);
   }
@@ -590,11 +625,12 @@ export function App() {
       });
 
       if (selectedTaskIdRef.current === runningTaskId) {
-        if (taskOwnsActiveWorktree(result.task.state)) {
-          await loadTaskWorktree(runningTaskId);
-        } else {
-          clearSelectedTaskWorktree();
-        }
+        await Promise.all([
+          loadTaskFeedback(runningTaskId),
+          taskOwnsActiveWorktree(result.task.state)
+            ? loadTaskWorktree(runningTaskId)
+            : Promise.resolve(clearSelectedTaskWorktree()),
+        ]);
       }
 
       const authoritativeState = result.task.state;
@@ -663,11 +699,12 @@ export function App() {
         );
       }
       if (selectedTaskIdRef.current === cancellingTaskId) {
-        if (cancelledTask && taskOwnsActiveWorktree(cancelledTask.state)) {
-          await loadTaskWorktree(cancellingTaskId);
-        } else {
-          clearSelectedTaskWorktree();
-        }
+        await Promise.all([
+          loadTaskFeedback(cancellingTaskId),
+          cancelledTask && taskOwnsActiveWorktree(cancelledTask.state)
+            ? loadTaskWorktree(cancellingTaskId)
+            : Promise.resolve(clearSelectedTaskWorktree()),
+        ]);
       }
       setTaskActionMessage(
         taskCopy.cancelCompleted.zh + " · " + taskCopy.cancelCompleted.en,
@@ -740,6 +777,7 @@ export function App() {
 
     if (selectedTaskIdRef.current === reconcilingTaskId) {
       clearSelectedTaskWorktree();
+      await loadTaskFeedback(reconcilingTaskId);
     }
     setReconcileReason("");
     setReconcileConfirmed(false);
@@ -1945,6 +1983,68 @@ export function App() {
                   </button>
                 </form>
               ) : null}
+
+              <div className="task-outcome-grid">
+                <section className="task-outcome-card">
+                  <div className="task-outcome-heading">
+                    <span className="surface-eyebrow">
+                      <BilingualLabel copy={taskCopy.outcomeKicker} compact />
+                    </span>
+                    <h4>
+                      <BilingualLabel copy={taskCopy.outcomeTitle} />
+                    </h4>
+                  </div>
+                  {task.result ? (
+                    <div className="task-outcome-json">
+                      <JsonBlock value={task.result} />
+                    </div>
+                  ) : (
+                    <p className="task-outcome-empty">
+                      {taskCopy.noResult.zh}
+                      <span>{taskCopy.noResult.en}</span>
+                    </p>
+                  )}
+                </section>
+
+                <section className="task-outcome-card">
+                  <div className="task-outcome-heading">
+                    <span className="surface-eyebrow">
+                      <BilingualLabel copy={taskCopy.outcomeKicker} compact />
+                    </span>
+                    <h4>
+                      <BilingualLabel copy={taskCopy.feedbackTitle} />
+                    </h4>
+                  </div>
+                  {taskFeedbackError ? (
+                    <div className="task-outcome-error">{taskFeedbackError}</div>
+                  ) : taskFeedback.length ? (
+                    <ol className="task-feedback-list">
+                      {taskFeedback.map((item) => (
+                        <li key={item.feedback_id}>
+                          <div className="task-feedback-heading">
+                            <span>
+                              {taskCopy.feedbackSequence.zh} /{" "}
+                              {taskCopy.feedbackSequence.en} {item.sequence}
+                            </span>
+                            <time>{item.created_at}</time>
+                          </div>
+                          <p>{item.message}</p>
+                          {Object.keys(item.payload).length ? (
+                            <div className="task-feedback-payload">
+                              <JsonBlock value={item.payload} />
+                            </div>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="task-outcome-empty">
+                      {taskCopy.noFeedback.zh}
+                      <span>{taskCopy.noFeedback.en}</span>
+                    </p>
+                  )}
+                </section>
+              </div>
 
               <div className="task-worktree-binding">
                 <div>

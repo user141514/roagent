@@ -165,6 +165,18 @@ export const taskCopy = {
   worktree: { zh: "工作区绑定", en: "Worktree binding" },
   incarnation: { zh: "执行世代", en: "Incarnation" },
   evidence: { zh: "证据", en: "Evidence" },
+  outcomeKicker: { zh: "执行产出", en: "Execution outcome" },
+  outcomeTitle: { zh: "任务结果", en: "Task result" },
+  noResult: {
+    zh: "当前没有持久化结果。",
+    en: "No durable result is available yet.",
+  },
+  feedbackTitle: { zh: "过程反馈", en: "Execution feedback" },
+  noFeedback: {
+    zh: "当前没有持久化反馈。",
+    en: "No durable feedback is available.",
+  },
+  feedbackSequence: { zh: "序号", en: "Sequence" },
   noWorktree: { zh: "无活动工作区绑定", en: "No active worktree binding" },
   advancedLookup: { zh: "高级：按任务 ID 打开", en: "Advanced: open by Task id" },
   open: { zh: "打开", en: "Open" },

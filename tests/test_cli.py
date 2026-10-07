@@ -64,6 +64,72 @@ def test_cli_can_build_minimal_runtime_objects_and_inspect_task(tmp_path, capsys
     assert shown["title"] == "inspect me"
 
 
+def test_cli_task_feedback_reads_durable_projection(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+    worktree = tmp_path / "feedback-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db) as runtime:
+        agent_id = runtime.create_agent(
+            command_id="feedback-agent-create",
+            name="feedback worker",
+        ).result["agent_id"]
+        runtime.configure_agent(
+            command_id="feedback-agent-configure",
+            agent_id=agent_id,
+        )
+        runtime.activate_agent(
+            command_id="feedback-agent-activate",
+            agent_id=agent_id,
+        )
+        task_id = runtime.create_task(
+            command_id="feedback-task-create",
+            agent_id=agent_id,
+            title="feedback task",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="feedback-resource-create",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="feedback-resource-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(command_id="feedback-task-start", task_id=task_id)
+        incarnation_id = runtime.get_task(task_id).incarnation_id
+        assert incarnation_id is not None
+        runtime.record_task_feedback(
+            command_id="feedback-one",
+            task_id=task_id,
+            incarnation_id=incarnation_id,
+            message="first",
+            payload={"step": 1},
+        )
+        runtime.record_task_feedback(
+            command_id="feedback-two",
+            task_id=task_id,
+            incarnation_id=incarnation_id,
+            message="second",
+            payload={"step": 2},
+        )
+
+    feedback = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "feedback",
+        "--task-id",
+        task_id,
+    )
+
+    assert [item["sequence"] for item in feedback] == [1, 2]
+    assert [item["message"] for item in feedback] == ["first", "second"]
+    assert feedback[1]["payload"] == {"step": 2}
+
+
 def test_cli_inventory_commands_are_runtime_core_backed(tmp_path, capsys):
     db = str(tmp_path / "runtime.sqlite3")
 

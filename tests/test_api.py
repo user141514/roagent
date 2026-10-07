@@ -41,6 +41,72 @@ def test_fastapi_adapter_builds_objects_and_returns_structured_state(tmp_path):
         assert shown.json()["title"] == "api task"
 
 
+def test_fastapi_task_feedback_exposes_durable_projection_and_missing_task_404(
+    tmp_path,
+):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "feedback-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = runtime.create_agent(
+            command_id="feedback-agent-create",
+            name="feedback worker",
+        ).result["agent_id"]
+        runtime.configure_agent(
+            command_id="feedback-agent-configure",
+            agent_id=agent_id,
+        )
+        runtime.activate_agent(
+            command_id="feedback-agent-activate",
+            agent_id=agent_id,
+        )
+        task_id = runtime.create_task(
+            command_id="feedback-task-create",
+            agent_id=agent_id,
+            title="feedback task",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="feedback-resource-create",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="feedback-resource-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(command_id="feedback-task-start", task_id=task_id)
+        incarnation_id = runtime.get_task(task_id).incarnation_id
+        assert incarnation_id is not None
+        runtime.record_task_feedback(
+            command_id="feedback-one",
+            task_id=task_id,
+            incarnation_id=incarnation_id,
+            message="first",
+            payload={"step": 1},
+        )
+        runtime.record_task_feedback(
+            command_id="feedback-two",
+            task_id=task_id,
+            incarnation_id=incarnation_id,
+            message="second",
+            payload={"step": 2},
+        )
+
+    app = create_app(db_path)
+    with TestClient(app) as client:
+        response = client.get(f"/tasks/{task_id}/feedback")
+        assert response.status_code == 200
+        assert [item["sequence"] for item in response.json()] == [1, 2]
+        assert [item["message"] for item in response.json()] == ["first", "second"]
+        assert response.json()[0]["payload"] == {"step": 1}
+
+        missing = client.get("/tasks/task_missing/feedback")
+        assert missing.status_code == 404
+        assert missing.json()["detail"]["code"] == "TaskNotFoundError"
+
+
 def test_fastapi_inventory_routes_expose_runtime_core_projections(tmp_path):
     app = create_app(tmp_path / "runtime.sqlite3")
     with TestClient(app) as client:
@@ -605,6 +671,8 @@ def test_openapi_has_execution_and_reconciliation_routes_but_no_direct_terminal_
     assert "/tasks/{task_id}/run" in paths
     assert "/tasks/{task_id}/cancel" in paths
     assert "/tasks/{task_id}/reconcile" in paths
+    assert "/tasks/{task_id}/feedback" in paths
+    assert "get" in paths["/tasks/{task_id}/feedback"]
 
     reconcile_schema = paths["/tasks/{task_id}/reconcile"]["post"]["requestBody"]["content"][
         "application/json"
