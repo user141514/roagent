@@ -1322,3 +1322,61 @@ Runtime restart ownership, extra process spawning, and WebSocket/SSE scope creep
 Checkpoint U is accepted after 26 frontend health/concurrency tests, 205 green
 Python tests, full static gates, in-session browser Ready→Unavailable→Ready
 evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 25 — Runtime reconnect rehydration
+
+Authority: `docs/MISSION_CONTROL_RUNTIME_REHYDRATION_V1_SPEC.md`.
+
+This slice closes the data-plane gap after Runtime transport recovery without
+introducing continuous global polling or browser-owned durable state.
+
+### Task 25.1 — Bounded inventory rehydration ✅
+
+When browser health enters Ready, perform a short bounded authoritative inventory
+refresh sequence.
+
+Acceptance:
+- transient failure retries and can succeed,
+- cleanup stops future retries,
+- repeated failure is bounded to three attempts,
+- persistent Ready health ticks do not retrigger full inventory refresh,
+- no durable object or lifecycle is inferred locally.
+
+### Task 25.2 — Visible detail rehydration ✅
+
+After inventory recovery succeeds, reread the currently selected Goal, Artifact
+or Channel detail once.
+
+Acceptance:
+- selected Goal refreshes bound Tasks,
+- selected Artifact/task-artifact view refreshes from existing read APIs,
+- selected Channel refreshes topic detail,
+- selected Task remains owned by the Phase 23 convergence monitor,
+- Events remain explicit/manual diagnostic refresh.
+
+### Task 25.3 — Real reconnect browser acceptance ✅
+
+Use a disposable Runtime and keep one Goals page alive through stop/offline DB
+mutation/restart cycles.
+
+Acceptance:
+- page begins with Existing Goals = 0,
+- Runtime stops without page reload,
+- offline CLI adds a Goal,
+- same origin restarts and Existing Goals becomes 1 automatically,
+- selected Goal begins with Bound Tasks = 0,
+- Runtime stops again,
+- offline CLI adds a Task bound to that Goal,
+- same origin restarts and Bound Tasks becomes 1 automatically,
+- browser performs no reload during either reconnect convergence step.
+
+### Checkpoint V — reconnect rehydration ownership audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking reconnect-trigger loops, stale
+post-cleanup commits, unbounded retries, hidden continuous polling, selected
+detail leaks, lifecycle inference, browser-owned cache authority, and push/runtime
+restart scope creep.
+
+Checkpoint V is accepted after 33 frontend reconnect/concurrency tests, 205 green
+Python tests, full static gates, no-reload inventory/detail reconnect evidence,
+and independent read-only OMP review: **PASS / ON_PLAN**.

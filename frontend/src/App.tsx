@@ -9,6 +9,12 @@ import {
 import { BilingualLabel } from "./components/bilingual-label";
 import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { monitorRuntimeHealth, runtimeHealthState } from "./runtime-health";
+import {
+  createRuntimeInventoryRefreshCoordinator,
+  rehydrateRuntimeInventory,
+  rehydrateSelectedRuntimeProjection,
+  type RuntimeReconnectSelection,
+} from "./runtime-rehydration";
 import { createRuntimeClient } from "./runtime-client/client";
 import {
   createSelectedTaskDetailGate,
@@ -79,6 +85,12 @@ function taskOwnsActiveWorktree(state: string): boolean {
   return state === "pending" || state === "running" || state === "cancelling";
 }
 
+function reconnectSelectionKey(
+  selection: RuntimeReconnectSelection,
+): string {
+  return selection ? selection.kind + ":" + selection.id : "";
+}
+
 function taskEvidenceExplanation(evidence: TaskEvidenceView) {
   const reason =
     typeof evidence.value.reason === "string" && evidence.value.reason.trim()
@@ -138,8 +150,27 @@ export function App() {
     () => createSelectedTaskDetailGate(),
     [],
   );
+  const selectedGoalDetailGate = useMemo(
+    () => createSelectedTaskDetailGate(),
+    [],
+  );
+  const selectedArtifactDetailGate = useMemo(
+    () => createSelectedTaskDetailGate(),
+    [],
+  );
+  const selectedTopicDetailGate = useMemo(
+    () => createSelectedTaskDetailGate(),
+    [],
+  );
+  const runtimeInventoryRefreshCoordinator = useMemo(
+    () => createRuntimeInventoryRefreshCoordinator(),
+    [],
+  );
   const [health, setHealth] = useState<unknown>({ status: "loading" });
+  const currentHealthState = runtimeHealthState(health);
   const [activeView, setActiveView] = useState<WorkspaceKey>("overview");
+  const activeViewRef = useRef<WorkspaceKey>("overview");
+  activeViewRef.current = activeView;
   const [agents, setAgents] = useState<AgentView[]>([]);
   const [agentInventoryFresh, setAgentInventoryFresh] = useState(false);
   const [goals, setGoals] = useState<GoalView[]>([]);
@@ -153,6 +184,7 @@ export function App() {
     "The intended outcome is explicit and Tasks can bind to it.",
   );
   const [goalId, setGoalId] = useState("");
+  const selectedGoalIdRef = useRef("");
   const [goal, setGoal] = useState<GoalView | null>(null);
   const [goalTasks, setGoalTasks] = useState<TaskView[]>([]);
   const [goalMutation, setGoalMutation] =
@@ -186,6 +218,7 @@ export function App() {
   const [artifactKind, setArtifactKind] = useState("file");
   const [artifactLocator, setArtifactLocator] = useState("E:/worktree/report.md");
   const [artifactId, setArtifactId] = useState("");
+  const selectedArtifactProjectionRef = useRef<RuntimeReconnectSelection>(null);
   const [artifact, setArtifact] = useState<ArtifactView | null>(null);
   const [taskArtifacts, setTaskArtifacts] = useState<ArtifactView[]>([]);
   const [artifactMutation, setArtifactMutation] =
@@ -206,6 +239,7 @@ export function App() {
   const [depth, setDepth] = useState("10");
 
   const [topicId, setTopicId] = useState("");
+  const selectedTopicIdRef = useRef("");
   const [topic, setTopic] = useState<TopicView | null>(null);
   const [subscriptions, setSubscriptions] = useState<TopicSubscriptionView[]>(
     [],
@@ -258,9 +292,62 @@ export function App() {
     };
   }, [client]);
 
+  function currentReconnectSelection(): RuntimeReconnectSelection {
+    if (activeViewRef.current === "goals" && selectedGoalIdRef.current) {
+      return { kind: "goal", id: selectedGoalIdRef.current };
+    }
+    if (activeViewRef.current === "artifacts") {
+      return selectedArtifactProjectionRef.current;
+    }
+    if (activeViewRef.current === "channels" && selectedTopicIdRef.current) {
+      return { kind: "channel", id: selectedTopicIdRef.current };
+    }
+    return null;
+  }
+
   useEffect(() => {
-    void refreshInventories();
-  }, [client]);
+    if (currentHealthState !== "ready") {
+      return;
+    }
+
+    let rehydrating = true;
+    const capturedSelection = currentReconnectSelection();
+
+    void (async () => {
+      const rehydrated = await rehydrateRuntimeInventory({
+        refresh: () => refreshInventories(() => rehydrating),
+        shouldContinue: () => rehydrating,
+        retryDelayMs: 250,
+        maxAttempts: 3,
+      });
+
+      if (!rehydrated || !rehydrating) {
+        return;
+      }
+
+      await rehydrateSelectedRuntimeProjection({
+        capturedSelection,
+        currentSelection: currentReconnectSelection,
+        shouldContinue: () => rehydrating,
+        refresh: async (selection, shouldCommit) => {
+          if (selection.kind === "goal") {
+            return await loadGoal(selection.id, shouldCommit);
+          }
+          if (selection.kind === "artifact") {
+            return await loadArtifact(selection.id, shouldCommit);
+          }
+          if (selection.kind === "task-artifacts") {
+            return await loadTaskArtifacts(selection.id, shouldCommit);
+          }
+          return await loadTopic(selection.id, shouldCommit);
+        },
+      });
+    })();
+
+    return () => {
+      rehydrating = false;
+    };
+  }, [currentHealthState]);
 
   const selectedTaskHasLocalOperation =
     task !== null &&
@@ -317,12 +404,20 @@ export function App() {
     selectedTaskHasLocalOperation,
   ]);
 
-  async function refreshInventories() {
+  async function refreshInventories(
+    shouldCommit: () => boolean = () => true,
+  ): Promise<boolean> {
     setInventoryError("");
+    const runtimeInventoryTicket = runtimeInventoryRefreshCoordinator.begin();
+    const canCommit = () =>
+      runtimeInventoryRefreshCoordinator.canCommit(
+        runtimeInventoryTicket,
+        shouldCommit,
+      );
     const taskInventoryTicket = taskSnapshotCoordinator.beginInventory();
     const [agentsError, goalsResponse, tasksResponse, artifactsResponse, topicsResponse] =
       await Promise.all([
-        refreshAgents().then(
+        refreshAgents(canCommit).then(
           () => null,
           (error: unknown) => error,
         ),
@@ -331,6 +426,10 @@ export function App() {
         client.GET("/artifacts"),
         client.GET("/topics"),
       ]);
+
+    if (!canCommit()) {
+      return false;
+    }
 
     if (!tasksResponse.error) {
       setTasks((current) =>
@@ -351,15 +450,18 @@ export function App() {
 
     if (error) {
       setInventoryError(errorText(error));
-      return;
+      return false;
     }
 
     setGoals(goalsResponse.data ?? []);
     setArtifacts(artifactsResponse.data ?? []);
     setTopics(topicsResponse.data ?? []);
+    return true;
   }
 
-  async function refreshAgents() {
+  async function refreshAgents(
+    shouldCommit: () => boolean = () => true,
+  ) {
     await refreshAgentInventory(
       async () => {
         const { data, error } = await client.GET("/agents");
@@ -370,6 +472,7 @@ export function App() {
       },
       setAgents,
       setAgentInventoryFresh,
+      shouldCommit,
     );
   }
 
@@ -453,7 +556,12 @@ export function App() {
     setTaskEvidenceError("");
   }
 
-  async function loadGoal(id: string) {
+  async function loadGoal(
+    id: string,
+    shouldCommit: () => boolean = () => true,
+  ): Promise<boolean> {
+    const ticket = selectedGoalDetailGate.begin(id);
+    selectedGoalIdRef.current = id;
     setGoalError("");
     setGoalId(id);
 
@@ -466,16 +574,24 @@ export function App() {
       }),
     ]);
 
+    if (
+      !selectedGoalDetailGate.canCommit(ticket, selectedGoalIdRef.current) ||
+      !shouldCommit()
+    ) {
+      return false;
+    }
+
     const error = goalResponse.error ?? tasksResponse.error;
     if (error) {
       setGoalError(errorText(error));
       setGoal(null);
       setGoalTasks([]);
-      return;
+      return false;
     }
 
     setGoal(goalResponse.data ?? null);
     setGoalTasks(tasksResponse.data ?? []);
+    return true;
   }
 
   async function createGoal(event: FormEvent) {
@@ -957,16 +1073,40 @@ export function App() {
     await refreshInventories();
   }
 
-  async function loadTaskArtifacts(id: string) {
+  async function loadTaskArtifacts(
+    id: string,
+    shouldCommit: () => boolean = () => true,
+  ): Promise<boolean> {
+    const selection: RuntimeReconnectSelection = {
+      kind: "task-artifacts",
+      id,
+    };
+    const key = reconnectSelectionKey(selection);
+    const ticket = selectedArtifactDetailGate.begin(key);
+    selectedArtifactProjectionRef.current = selection;
+    setArtifactTaskId(id);
+
     const { data, error } = await client.GET("/tasks/{task_id}/artifacts", {
       params: { path: { task_id: id } },
     });
+
+    if (
+      !selectedArtifactDetailGate.canCommit(
+        ticket,
+        reconnectSelectionKey(selectedArtifactProjectionRef.current),
+      ) ||
+      !shouldCommit()
+    ) {
+      return false;
+    }
+
     if (error) {
       setArtifactError(errorText(error));
       setTaskArtifacts([]);
-      return;
+      return false;
     }
     setTaskArtifacts(data ?? []);
+    return true;
   }
 
   async function createArtifact(event: FormEvent) {
@@ -1012,19 +1152,38 @@ export function App() {
     }
   }
 
-  async function loadArtifact(id: string) {
+  async function loadArtifact(
+    id: string,
+    shouldCommit: () => boolean = () => true,
+  ): Promise<boolean> {
+    const selection: RuntimeReconnectSelection = { kind: "artifact", id };
+    const key = reconnectSelectionKey(selection);
+    const ticket = selectedArtifactDetailGate.begin(key);
+    selectedArtifactProjectionRef.current = selection;
     setArtifactError("");
     setArtifactId(id);
 
     const { data, error } = await client.GET("/artifacts/{artifact_id}", {
       params: { path: { artifact_id: id } },
     });
+
+    if (
+      !selectedArtifactDetailGate.canCommit(
+        ticket,
+        reconnectSelectionKey(selectedArtifactProjectionRef.current),
+      ) ||
+      !shouldCommit()
+    ) {
+      return false;
+    }
+
     if (error) {
       setArtifactError(errorText(error));
       setArtifact(null);
-      return;
+      return false;
     }
     setArtifact(data ?? null);
+    return true;
   }
 
   async function inspectArtifact(event: FormEvent) {
@@ -1069,7 +1228,12 @@ export function App() {
     setEvents(data ?? []);
   }
 
-  async function loadTopic(id: string) {
+  async function loadTopic(
+    id: string,
+    shouldCommit: () => boolean = () => true,
+  ): Promise<boolean> {
+    const ticket = selectedTopicDetailGate.begin(id);
+    selectedTopicIdRef.current = id;
     setTopicError("");
     setTopicId(id);
 
@@ -1089,6 +1253,13 @@ export function App() {
         }),
       ]);
 
+    if (
+      !selectedTopicDetailGate.canCommit(ticket, selectedTopicIdRef.current) ||
+      !shouldCommit()
+    ) {
+      return false;
+    }
+
     const error =
       topicResponse.error ??
       subscriptionsResponse.error ??
@@ -1097,13 +1268,14 @@ export function App() {
 
     if (error) {
       setTopicError(errorText(error));
-      return;
+      return false;
     }
 
     setTopic(topicResponse.data ?? null);
     setSubscriptions(subscriptionsResponse.data ?? []);
     setRetained(retainedResponse.data ?? []);
     setDeadline(deadlineResponse.data ?? null);
+    return true;
   }
 
   async function createTopic(event: FormEvent) {
@@ -1267,7 +1439,6 @@ export function App() {
     await refreshPending(agentId);
   }
 
-  const currentHealthState = runtimeHealthState(health);
   const healthReady = currentHealthState === "ready";
 
   const activeAgents = agents.filter((item) => item.state === "active");

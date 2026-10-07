@@ -27,13 +27,17 @@ export function createAgentInventoryRefreshCoordinator<
     fetchAgents: () => Promise<T[]>,
     commitAgents: (agents: T[]) => void,
     setFresh: (fresh: boolean) => void,
+    shouldCommit: () => boolean = () => true,
   ): Promise<boolean> {
     const requestGeneration = ++generation;
     setFresh(false);
 
     try {
       const agents = await fetchAgents();
-      if (requestGeneration !== generation) {
+      if (
+        requestGeneration !== generation ||
+        !shouldCommit()
+      ) {
         return false;
       }
 
@@ -41,7 +45,7 @@ export function createAgentInventoryRefreshCoordinator<
       setFresh(true);
       return true;
     } catch (error) {
-      if (requestGeneration === generation) {
+      if (requestGeneration === generation && shouldCommit()) {
         setFresh(false);
       }
       throw error;
