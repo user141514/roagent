@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AgentRecoverySelectionError,
@@ -9,6 +9,12 @@ import {
 import { BilingualLabel } from "./components/bilingual-label";
 import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { createRuntimeClient } from "./runtime-client/client";
+import {
+  createSelectedTaskDetailGate,
+  createTaskOperationLock,
+  createTaskSnapshotCoordinator,
+  observeTaskRun,
+} from "./task-execution";
 import type { components } from "./runtime-client/schema";
 import {
   artifactCopy,
@@ -46,7 +52,13 @@ function JsonBlock({ value }: { value: unknown }) {
 }
 
 function errorText(error: unknown) {
-  return typeof error === "string" ? error : JSON.stringify(error);
+  if (typeof error === "string") {
+    return error;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return JSON.stringify(error);
 }
 
 function parseObjectJson(value: string): Record<string, unknown> {
@@ -65,6 +77,16 @@ export function App() {
   const client = useMemo(() => createRuntimeClient(window.location.origin), []);
   const refreshAgentInventory = useMemo(
     () => createAgentInventoryRefreshCoordinator<AgentView>(),
+    [],
+  );
+  const runRequestLock = useMemo(() => createTaskOperationLock(), []);
+  const cancelRequestLock = useMemo(() => createTaskOperationLock(), []);
+  const taskSnapshotCoordinator = useMemo(
+    () => createTaskSnapshotCoordinator<TaskView>(),
+    [],
+  );
+  const selectedTaskDetailGate = useMemo(
+    () => createSelectedTaskDetailGate(),
     [],
   );
   const [health, setHealth] = useState<unknown>({ status: "loading" });
@@ -89,6 +111,7 @@ export function App() {
   const [goalError, setGoalError] = useState("");
 
   const [taskId, setTaskId] = useState("");
+  const selectedTaskIdRef = useRef("");
   const [task, setTask] = useState<TaskView | null>(null);
   const [taskWorktree, setTaskWorktree] = useState<ResourceBindingView | null>(null);
   const [taskError, setTaskError] = useState("");
@@ -102,6 +125,8 @@ export function App() {
   const [recoveryAgentId, setRecoveryAgentId] = useState("");
   const [isProvisioning, setIsProvisioning] = useState(false);
   const [isRecoveringAgent, setIsRecoveringAgent] = useState(false);
+  const [runRequestTaskIds, setRunRequestTaskIds] = useState<string[]>([]);
+  const [cancelRequestTaskIds, setCancelRequestTaskIds] = useState<string[]>([]);
 
   const [artifactTaskId, setArtifactTaskId] = useState("");
   const [artifactName, setArtifactName] = useState("report.md");
@@ -162,6 +187,7 @@ export function App() {
 
   async function refreshInventories() {
     setInventoryError("");
+    const taskInventoryTicket = taskSnapshotCoordinator.beginInventory();
     const [agentsError, goalsResponse, tasksResponse, artifactsResponse, topicsResponse] =
       await Promise.all([
         refreshAgents().then(
@@ -173,6 +199,16 @@ export function App() {
         client.GET("/artifacts"),
         client.GET("/topics"),
       ]);
+
+    if (!tasksResponse.error) {
+      setTasks((current) =>
+        taskSnapshotCoordinator.mergeInventory(
+          taskInventoryTicket,
+          tasksResponse.data ?? [],
+          current,
+        ),
+      );
+    }
 
     const error =
       agentsError ??
@@ -187,7 +223,6 @@ export function App() {
     }
 
     setGoals(goalsResponse.data ?? []);
-    setTasks(tasksResponse.data ?? []);
     setArtifacts(artifactsResponse.data ?? []);
     setTopics(topicsResponse.data ?? []);
   }
@@ -211,15 +246,26 @@ export function App() {
   }
 
   async function loadTaskWorktree(id: string) {
+    const ticket = selectedTaskDetailGate.begin(id);
     const { data, error } = await client.GET("/tasks/{task_id}/worktree", {
       params: { path: { task_id: id } },
     });
+
+    if (!selectedTaskDetailGate.canCommit(ticket, selectedTaskIdRef.current)) {
+      return data ?? null;
+    }
+
     if (error) {
       setTaskWorktree(null);
       return null;
     }
     setTaskWorktree(data ?? null);
     return data ?? null;
+  }
+
+  function clearSelectedTaskWorktree() {
+    selectedTaskDetailGate.invalidate();
+    setTaskWorktree(null);
   }
 
   async function loadGoal(id: string) {
@@ -287,25 +333,72 @@ export function App() {
     await loadGoal(id);
   }
 
-  async function loadTask(id: string) {
-    setTaskError("");
-    setTask(null);
-    setTaskWorktree(null);
-    setTaskId(id);
-
+  async function fetchTaskSnapshot(id: string): Promise<TaskView> {
     const { data, error } = await client.GET("/tasks/{task_id}", {
       params: { path: { task_id: id } },
     });
     if (error) {
-      setTaskError(errorText(error));
+      throw new Error(errorText(error));
+    }
+    if (!data) {
+      throw new Error("Runtime returned no Task snapshot");
+    }
+    return data;
+  }
+
+  function commitTaskSnapshot(snapshot: TaskView) {
+    setTasks((current) => {
+      const found = current.some((item) => item.task_id === snapshot.task_id);
+      return found
+        ? current.map((item) =>
+            item.task_id === snapshot.task_id ? snapshot : item,
+          )
+        : [snapshot, ...current];
+    });
+    setTask((current) =>
+      selectedTaskIdRef.current === snapshot.task_id ? snapshot : current,
+    );
+  }
+
+  async function observeAuthoritativeTaskSnapshot(id: string): Promise<TaskView> {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = await taskSnapshotCoordinator.observe(
+        id,
+        () => fetchTaskSnapshot(id),
+        commitTaskSnapshot,
+      );
+      if (result.committed) {
+        return result.task;
+      }
+    }
+    throw new Error(`Task observation for ${id} was repeatedly superseded`);
+  }
+
+  async function loadTask(id: string) {
+    setTaskError("");
+    setTask(null);
+    clearSelectedTaskWorktree();
+    setTaskId(id);
+    selectedTaskIdRef.current = id;
+
+    let loadedTask: TaskView;
+    try {
+      loadedTask = await observeAuthoritativeTaskSnapshot(id);
+    } catch (error) {
+      if (selectedTaskIdRef.current === id) {
+        setTaskError(errorText(error));
+      }
       return;
     }
-    const loadedTask = data ?? null;
-    setTask(loadedTask);
-    if (loadedTask && taskOwnsActiveWorktree(loadedTask.state)) {
+
+    if (selectedTaskIdRef.current !== id) {
+      return;
+    }
+
+    if (taskOwnsActiveWorktree(loadedTask.state)) {
       await loadTaskWorktree(id);
     } else {
-      setTaskWorktree(null);
+      clearSelectedTaskWorktree();
     }
     setReconcileReason("");
     setReconcileConfirmed(false);
@@ -440,11 +533,13 @@ export function App() {
     if (!task) {
       return;
     }
+    const abandonedTaskId = task.task_id;
+    taskSnapshotCoordinator.invalidate(abandonedTaskId);
     setTaskError("");
     setTaskActionMessage("");
 
     const { data, error } = await client.POST("/tasks/{task_id}/abandon", {
-      params: { path: { task_id: task.task_id } },
+      params: { path: { task_id: abandonedTaskId } },
       body: {},
     });
     if (error) {
@@ -452,8 +547,12 @@ export function App() {
       return;
     }
 
-    setTask(data ?? null);
-    setTaskWorktree(null);
+    if (data) {
+      taskSnapshotCoordinator.commitAuthoritative(data, commitTaskSnapshot);
+    }
+    if (selectedTaskIdRef.current === abandonedTaskId) {
+      clearSelectedTaskWorktree();
+    }
     setTaskActionMessage(
       taskCopy.abandoned.zh + " · " + taskCopy.abandoned.en,
     );
@@ -464,61 +563,120 @@ export function App() {
     if (!task) {
       return;
     }
+
+    const runningTaskId = task.task_id;
+    if (!runRequestLock.acquire(runningTaskId)) {
+      return;
+    }
+    taskSnapshotCoordinator.invalidate(runningTaskId);
     setTaskError("");
     setTaskActionMessage(
       taskCopy.runningRequest.zh + " · " + taskCopy.runningRequest.en,
     );
+    setRunRequestTaskIds(runRequestLock.snapshot());
 
-    const { data, error } = await client.POST("/tasks/{task_id}/run", {
-      params: { path: { task_id: task.task_id } },
-    });
-    if (error) {
+    try {
+      const result = await observeTaskRun<TaskView>({
+        startRun: async () => {
+          const { error } = await client.POST("/tasks/{task_id}/run", {
+            params: { path: { task_id: runningTaskId } },
+          });
+          if (error) {
+            throw new Error(errorText(error));
+          }
+        },
+        fetchTask: () => observeAuthoritativeTaskSnapshot(runningTaskId),
+        commitTask: () => {},
+      });
+
+      if (selectedTaskIdRef.current === runningTaskId) {
+        if (taskOwnsActiveWorktree(result.task.state)) {
+          await loadTaskWorktree(runningTaskId);
+        } else {
+          clearSelectedTaskWorktree();
+        }
+      }
+
+      const authoritativeState = result.task.state;
+      if (
+        result.requestError &&
+        authoritativeState !== "succeeded" &&
+        authoritativeState !== "cancelled" &&
+        authoritativeState !== "cancelling" &&
+        authoritativeState !== "running"
+      ) {
+        setTaskError(errorText(result.requestError));
+        setTaskActionMessage("");
+      } else if (
+        authoritativeState !== "cancelled" &&
+        authoritativeState !== "cancelling"
+      ) {
+        setTaskActionMessage(
+          taskCopy.runCompleted.zh + " · " + taskCopy.runCompleted.en,
+        );
+      }
+
+      await refreshInventories();
+    } catch (error) {
       setTaskError(errorText(error));
       setTaskActionMessage("");
-      await Promise.all([loadTask(task.task_id), refreshInventories()]);
-      return;
+    } finally {
+      runRequestLock.release(runningTaskId);
+      setRunRequestTaskIds(runRequestLock.snapshot());
     }
-    const completedTask = data ?? null;
-    setTask(completedTask);
-    if (completedTask && taskOwnsActiveWorktree(completedTask.state)) {
-      await loadTaskWorktree(task.task_id);
-    } else {
-      setTaskWorktree(null);
-    }
-    setTaskActionMessage(
-      taskCopy.runCompleted.zh + " · " + taskCopy.runCompleted.en,
-    );
-    await refreshInventories();
   }
 
   async function cancelTask() {
     if (!task) {
       return;
     }
+    const cancellingTaskId = task.task_id;
+    if (!cancelRequestLock.acquire(cancellingTaskId)) {
+      return;
+    }
+    setCancelRequestTaskIds(cancelRequestLock.snapshot());
+    taskSnapshotCoordinator.invalidate(cancellingTaskId);
     setTaskError("");
     setTaskActionMessage(
       taskCopy.cancelRequested.zh + " · " + taskCopy.cancelRequested.en,
     );
 
-    const { data, error } = await client.POST("/tasks/{task_id}/cancel", {
-      params: { path: { task_id: task.task_id } },
-    });
-    if (error) {
-      setTaskError(errorText(error));
-      setTaskActionMessage("");
-      return;
+    try {
+      const { data, error } = await client.POST("/tasks/{task_id}/cancel", {
+        params: { path: { task_id: cancellingTaskId } },
+      });
+      if (error) {
+        try {
+          await observeAuthoritativeTaskSnapshot(cancellingTaskId);
+        } catch {
+          // Preserve the transport error below when authoritative reread also fails.
+        }
+        setTaskError(errorText(error));
+        setTaskActionMessage("");
+        return;
+      }
+      const cancelledTask = data ?? null;
+      if (cancelledTask) {
+        taskSnapshotCoordinator.commitAuthoritative(
+          cancelledTask,
+          commitTaskSnapshot,
+        );
+      }
+      if (selectedTaskIdRef.current === cancellingTaskId) {
+        if (cancelledTask && taskOwnsActiveWorktree(cancelledTask.state)) {
+          await loadTaskWorktree(cancellingTaskId);
+        } else {
+          clearSelectedTaskWorktree();
+        }
+      }
+      setTaskActionMessage(
+        taskCopy.cancelCompleted.zh + " · " + taskCopy.cancelCompleted.en,
+      );
+      await refreshInventories();
+    } finally {
+      cancelRequestLock.release(cancellingTaskId);
+      setCancelRequestTaskIds(cancelRequestLock.snapshot());
     }
-    const cancelledTask = data ?? null;
-    setTask(cancelledTask);
-    if (cancelledTask && taskOwnsActiveWorktree(cancelledTask.state)) {
-      await loadTaskWorktree(task.task_id);
-    } else {
-      setTaskWorktree(null);
-    }
-    setTaskActionMessage(
-      taskCopy.cancelCompleted.zh + " · " + taskCopy.cancelCompleted.en,
-    );
-    await refreshInventories();
   }
 
   async function reconcileTask(event: FormEvent) {
@@ -545,11 +703,13 @@ export function App() {
       return;
     }
 
+    const reconcilingTaskId = task.task_id;
+    taskSnapshotCoordinator.invalidate(reconcilingTaskId);
     setTaskError("");
     setTaskActionMessage(bilingualText(taskCopy.reconcileInProgress));
 
     const { data, error } = await client.POST("/tasks/{task_id}/reconcile", {
-      params: { path: { task_id: task.task_id } },
+      params: { path: { task_id: reconcilingTaskId } },
       body: {
         incarnation_id: task.incarnation_id,
         external_effect_quiescent: true,
@@ -562,22 +722,25 @@ export function App() {
       return;
     }
 
-    const refreshed = await client.GET("/tasks/{task_id}", {
-      params: { path: { task_id: task.task_id } },
-    });
-    if (refreshed.error) {
-      setTask(data ?? null);
+    if (data) {
+      taskSnapshotCoordinator.commitAuthoritative(data, commitTaskSnapshot);
+    }
+
+    try {
+      await observeAuthoritativeTaskSnapshot(reconcilingTaskId);
+    } catch (refreshError) {
       setTaskError(
         bilingualText(taskCopy.reconcileRefreshFailed) +
           ": " +
-          errorText(refreshed.error),
+          errorText(refreshError),
       );
       setTaskActionMessage("");
       return;
     }
 
-    setTask(refreshed.data ?? data ?? null);
-    setTaskWorktree(null);
+    if (selectedTaskIdRef.current === reconcilingTaskId) {
+      clearSelectedTaskWorktree();
+    }
     setReconcileReason("");
     setReconcileConfirmed(false);
     setTaskActionMessage(bilingualText(taskCopy.reconcileCompleted));
@@ -1699,12 +1862,17 @@ export function App() {
 
               {task.state === "pending" ? (
                 <div className="task-action-row">
-                  <button type="button" onClick={() => void runTask()}>
+                  <button
+                    type="button"
+                    disabled={runRequestTaskIds.includes(task.task_id)}
+                    onClick={() => void runTask()}
+                  >
                     <BilingualLabel copy={taskCopy.run} />
                   </button>
                   <button
                     className="button-secondary"
                     type="button"
+                    disabled={runRequestTaskIds.includes(task.task_id)}
                     onClick={() => void abandonTask()}
                   >
                     <BilingualLabel copy={taskCopy.abandon} />
@@ -1715,6 +1883,7 @@ export function App() {
                   <button
                     className="button-secondary"
                     type="button"
+                    disabled={cancelRequestTaskIds.includes(task.task_id)}
                     onClick={() => void cancelTask()}
                   >
                     <BilingualLabel copy={taskCopy.cancel} />

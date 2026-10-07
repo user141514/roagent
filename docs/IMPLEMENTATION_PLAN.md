@@ -998,3 +998,59 @@ Git-ignore overreach, unrelated backend/API changes, and Electron scope drift.
 
 Checkpoint O is accepted after 8 recovery-policy/concurrency tests, full green gates,
 real browser recovery evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 19 — Live execution observability and control
+
+Authority: `docs/MISSION_CONTROL_EXECUTION_OBSERVABILITY_V1_SPEC.md`.
+
+This slice makes the existing long-running execution operator path usable from a
+single Mission Control page without changing Runtime Core or FastAPI execution
+semantics.
+
+### Task 19.1 — In-flight authoritative Task observation ✅
+
+After Run starts, observe `GET /tasks/{task_id}` while the existing long
+`POST /run` remains in flight.
+
+Acceptance:
+- RUNNING becomes visible before the provider request completes,
+- inventory and selected Task use authoritative GET snapshots,
+- final state is reread after the run request settles,
+- the long POST response is not accepted as Task truth,
+- observation failure never creates another execution path.
+
+### Task 19.2 — Reachable and duplicate-safe Cancel ✅
+
+Expose the existing Cancel action as soon as Runtime Core reports RUNNING and
+synchronously gate duplicate Run/Cancel clicks.
+
+Acceptance:
+- Cancel is reachable during a long execution,
+- duplicate operation acquisition is rejected before a React rerender,
+- cancellation-request transport errors cannot regress authoritative lifecycle
+  state,
+- background execution observation cannot hijack another selected Task.
+
+### Task 19.3 — Real browser execution-control acceptance ✅
+
+Run the production-built Mission Control against a disposable schema-v3 Runtime
+with a slow cancelable test adapter.
+
+Acceptance:
+- Task begins PENDING,
+- browser click Run produces authoritative RUNNING while the request is still in
+  flight,
+- Cancel appears and is clickable in that same page,
+- browser click Cancel produces CANCELLING then CANCELLED,
+- worktree claim is released and the final UI projection is CANCELLED.
+
+### Checkpoint P — execution-control ownership audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking duplicate dispatch,
+stale-response overwrite, selection hijack, cancellation/run-response races,
+second-truth UI state, hidden backend/API drift, and accidental streaming/native
+scope expansion.
+
+Checkpoint P is accepted after 16 frontend recovery/execution concurrency tests,
+full green gates, final-build browser Run/Cancel/selection-isolation evidence, and
+independent read-only OMP review: **PASS / ON_PLAN**.
