@@ -1546,6 +1546,12 @@ code {
   font-weight: 630;
 }
 
+.form-help {
+  color: var(--muted-2);
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
 .stacked-form > button {
   justify-self: start;
   margin-top: 2px;

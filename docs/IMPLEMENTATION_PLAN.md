@@ -1408,3 +1408,67 @@ selection leaks, hidden polling, lifecycle inversion, and scope creep.
 Checkpoint W is accepted after 36 frontend refresh/concurrency tests, 205 green
 Python tests, full static gates, healthy-Runtime inventory/detail manual-refresh
 evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 27 — Known worktree reuse
+
+Authority: `docs/MISSION_CONTROL_KNOWN_WORKTREE_V1_SPEC.md`.
+
+This slice removes repeated manual worktree-path transcription without weakening
+the absolute-path and exclusive-ownership contracts from V1.6/V1.7.
+
+### Task 27.1 — Durable known-worktree projection ✅
+
+Expose a read-only Runtime Core projection of previously known absolute worktree
+Resources.
+
+Acceptance:
+- only `kind=worktree` Resources are eligible,
+- relative legacy locators are excluded,
+- canonical absolute locator is returned,
+- last-used ordering is durable,
+- current active owner Task id is projected when present,
+- no Resource/claim mutation occurs.
+
+### Task 27.2 — CLI/API/generated client ✅
+
+Expose the projection through `resource worktrees` and `GET /worktrees`.
+
+Acceptance:
+- CLI and API return the same Runtime-backed projection,
+- generated OpenAPI/TypeScript client is current,
+- no generic Resource browse/admin API is added.
+
+### Task 27.3 — Mission Control reuse shortcut ✅
+
+Add a Known workspaces selector above the existing editable Local workspace
+field.
+
+Acceptance:
+- free historical worktree is selectable,
+- actively claimed worktree is disabled and labelled in use,
+- selection copies the authoritative absolute locator into the existing field,
+- new/first-use paths can still be typed manually,
+- optional shortcut failure does not block core provisioning,
+- final provisioning still relies on Runtime Core canonicalization/claim gates.
+
+### Task 27.4 — Real browser resource-reuse acceptance ✅
+
+Use one released historical worktree and one actively claimed worktree.
+
+Acceptance:
+- UI disables the active candidate,
+- UI enables the free candidate,
+- selecting the free candidate fills its canonical path,
+- provisioning succeeds,
+- the new Task binding reuses the free worktree's existing `resource_id`.
+
+### Checkpoint X — known-worktree authority audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking browser path authority,
+relative-locator leakage, active-owner staleness, generic Resource-surface creep,
+canonical identity bypass, duplicate Resource creation, and native-filesystem
+scope drift.
+
+Checkpoint X is accepted after 5 focused Runtime/API/CLI tests, 36 frontend tests,
+210 green Python tests, generated-client/static gates, real browser canonical-resource
+reuse evidence, and independent read-only OMP review: **PASS / ON_PLAN**.

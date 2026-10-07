@@ -118,6 +118,15 @@ class ActionTask:
 
 
 @dataclass(frozen=True, slots=True)
+class KnownWorktree:
+    resource_id: str
+    locator: str
+    created_at: str
+    last_used_at: str
+    active_task_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class ResourceClaim:
     claim_id: str
     resource_id: str

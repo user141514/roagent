@@ -51,6 +51,7 @@ type TaskEvidenceView = components["schemas"]["TaskEvidenceView"];
 type EventView = components["schemas"]["EventView"];
 type CommandReceiptView = components["schemas"]["CommandReceiptView"];
 type ResourceBindingView = components["schemas"]["ResourceBindingView"];
+type KnownWorktreeView = components["schemas"]["KnownWorktreeView"];
 type TopicView = components["schemas"]["TopicView"];
 type TopicSubscriptionView = components["schemas"]["TopicSubscriptionView"];
 type TopicMessageView = components["schemas"]["TopicMessageView"];
@@ -179,6 +180,8 @@ export function App() {
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactView[]>([]);
   const [topics, setTopics] = useState<TopicView[]>([]);
+  const [knownWorktrees, setKnownWorktrees] = useState<KnownWorktreeView[]>([]);
+  const [knownWorktreeError, setKnownWorktreeError] = useState("");
   const [inventoryError, setInventoryError] = useState("");
   const [isRefreshingRuntimeProjection, setIsRefreshingRuntimeProjection] =
     useState(false);
@@ -494,17 +497,38 @@ export function App() {
         shouldCommit,
       );
     const taskInventoryTicket = taskSnapshotCoordinator.beginInventory();
-    const [agentsError, goalsResponse, tasksResponse, artifactsResponse, topicsResponse] =
-      await Promise.all([
-        refreshAgents(canCommit).then(
-          () => null,
-          (error: unknown) => error,
-        ),
-        client.GET("/goals"),
-        client.GET("/tasks"),
-        client.GET("/artifacts"),
-        client.GET("/topics"),
-      ]);
+    const worktreesPromise: Promise<{
+      data: KnownWorktreeView[];
+      error: unknown | null;
+    }> = client.GET("/worktrees").then(
+      (response) => ({
+        data: response.data ?? [],
+        error: null,
+      }),
+      (error: unknown) => ({
+        data: [],
+        error,
+      }),
+    );
+
+    const [
+      agentsError,
+      goalsResponse,
+      tasksResponse,
+      artifactsResponse,
+      topicsResponse,
+      worktreesResponse,
+    ] = await Promise.all([
+      refreshAgents(canCommit).then(
+        () => null,
+        (error: unknown) => error,
+      ),
+      client.GET("/goals"),
+      client.GET("/tasks"),
+      client.GET("/artifacts"),
+      client.GET("/topics"),
+      worktreesPromise,
+    ]);
 
     if (!canCommit()) {
       return false;
@@ -518,6 +542,13 @@ export function App() {
           current,
         ),
       );
+    }
+
+    if (!worktreesResponse.error) {
+      setKnownWorktrees(worktreesResponse.data ?? []);
+      setKnownWorktreeError("");
+    } else {
+      setKnownWorktreeError(errorText(worktreesResponse.error));
     }
 
     const error =
@@ -2064,6 +2095,56 @@ export function App() {
                     placeholder="例如：完成这次边界明确的实现 / e.g. implement the bounded change"
                   />
                 </label>
+
+                {knownWorktrees.length || knownWorktreeError ? (
+                  <label>
+                    <span>
+                      <BilingualLabel copy={taskCopy.knownWorkspaces} compact />
+                    </span>
+                    <select
+                      aria-label={bilingualAria(taskCopy.knownWorkspaces)}
+                      value={
+                        knownWorktrees.some(
+                          (item) => item.locator === provisionWorktree,
+                        )
+                          ? provisionWorktree
+                          : ""
+                      }
+                      onChange={(event) => {
+                        if (event.target.value) {
+                          setProvisionWorktree(event.target.value);
+                        }
+                      }}
+                    >
+                      <option value="">
+                        {taskCopy.selectKnownWorkspace.zh} /{" "}
+                        {taskCopy.selectKnownWorkspace.en}
+                      </option>
+                      {knownWorktrees.map((item) => (
+                        <option
+                          disabled={!!item.active_task_id}
+                          key={item.resource_id}
+                          value={item.locator}
+                        >
+                          {item.locator}
+                          {item.active_task_id
+                            ? " · " +
+                              taskCopy.workspaceInUse.zh +
+                              " / " +
+                              taskCopy.workspaceInUse.en
+                            : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <small className="form-help">
+                      {knownWorktreeError
+                        ? knownWorktreeError
+                        : taskCopy.workspaceManualHint.zh +
+                          " · " +
+                          taskCopy.workspaceManualHint.en}
+                    </small>
+                  </label>
+                ) : null}
 
                 <label>
                   <span>

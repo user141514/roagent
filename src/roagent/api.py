@@ -37,6 +37,7 @@ from .runtime_core.models import (
     CommandReceipt,
     Event,
     Goal,
+    KnownWorktree,
     LivelinessLease,
     ManagedAgent,
     Observation,
@@ -212,6 +213,16 @@ class ChannelPolicyView(BaseModel):
     deadline_seconds: float | None
 
 
+class KnownWorktreeView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    resource_id: str
+    locator: str
+    created_at: str
+    last_used_at: str
+    active_task_id: str | None
+
+
 class ResourceBindingView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -349,6 +360,10 @@ def _task_feedback(value: TaskFeedback) -> TaskFeedbackView:
 
 def _task_evidence(value: Observation) -> TaskEvidenceView:
     return TaskEvidenceView.model_validate(value)
+
+
+def _known_worktree(value: KnownWorktree) -> KnownWorktreeView:
+    return KnownWorktreeView.model_validate(value)
 
 
 def _topic(value: Topic) -> TopicView:
@@ -492,6 +507,10 @@ def create_app(
     @app.get("/goals/{goal_id}/tasks", response_model=list[TaskView])
     async def list_goal_tasks(goal_id: str, request: Request) -> list[TaskView]:
         return [_task(item) for item in _runtime(request).list_goal_tasks(goal_id)]
+
+    @app.get("/worktrees", response_model=list[KnownWorktreeView])
+    async def list_known_worktrees(request: Request) -> list[KnownWorktreeView]:
+        return [_known_worktree(item) for item in _runtime(request).list_known_worktrees()]
 
     @app.get("/artifacts", response_model=list[ArtifactView])
     async def list_artifacts(request: Request) -> list[ArtifactView]:

@@ -161,6 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
     claim_resource.add_argument("--resource-id", required=True)
     claim_resource.add_argument("--task-id", required=True)
     claim_resource.add_argument("--command-id")
+    resource_sub.add_parser("worktrees")
 
     lease = sub.add_parser("lease")
     lease_sub = lease.add_subparsers(dest="action", required=True)
@@ -381,12 +382,14 @@ def main(argv: list[str] | None = None) -> int:
                     kind=args.kind,
                     locator=args.locator,
                 )
-            else:
+            elif args.action == "claim":
                 result = runtime.claim_resource(
                     command_id=_command_id(args.command_id),
                     resource_id=args.resource_id,
                     owner_task_id=args.task_id,
                 )
+            else:
+                result = runtime.list_known_worktrees()
             _emit(result)
             return 0
 

@@ -433,6 +433,51 @@ def test_cli_artifact_operator_flow_is_runtime_core_backed(tmp_path, capsys):
     assert [item["artifact_id"] for item in task_artifacts] == [artifact_id]
 
 
+def test_cli_known_worktrees_reads_runtime_projection(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+    worktree = tmp_path / "known-cli-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db) as runtime:
+        agent_id = runtime.create_agent(
+            command_id="known-cli-agent-create",
+            name="worker",
+        ).result["agent_id"]
+        runtime.configure_agent(
+            command_id="known-cli-agent-configure",
+            agent_id=agent_id,
+        )
+        runtime.activate_agent(
+            command_id="known-cli-agent-activate",
+            agent_id=agent_id,
+        )
+        goal_id = runtime.create_goal(
+            command_id="known-cli-goal-create",
+            title="Known CLI worktree",
+            acceptance_criteria="The CLI can list a durable known worktree.",
+        ).result["goal_id"]
+        provisioned = runtime.provision_task(
+            command_id="known-cli-provision",
+            goal_id=goal_id,
+            title="active",
+            worktree_locator=str(worktree),
+            agent_id=agent_id,
+        )
+
+    known = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "resource",
+        "worktrees",
+    )
+
+    assert len(known) == 1
+    assert known[0]["resource_id"] == provisioned.result["resource_id"]
+    assert known[0]["locator"] == str(worktree.resolve())
+    assert known[0]["active_task_id"] == provisioned.result["task_id"]
+
+
 def test_cli_resource_claim_and_events_are_runtime_core_backed(tmp_path, capsys):
     db = str(tmp_path / "runtime.sqlite3")
 

@@ -65,6 +65,13 @@ export const taskCopy = {
   goal: { zh: "目标", en: "Goal" },
   instruction: { zh: "任务指令", en: "Task instruction" },
   workspace: { zh: "本地工作区", en: "Local workspace" },
+  knownWorkspaces: { zh: "已知工作区", en: "Known workspaces" },
+  selectKnownWorkspace: { zh: "选择曾使用的工作区…", en: "Select a previously used workspace…" },
+  workspaceInUse: { zh: "正在使用", en: "in use" },
+  workspaceManualHint: {
+    zh: "可选：复用 Runtime 已记录的绝对路径；新工作区仍可在下方手动输入。",
+    en: "Optional: reuse a Runtime-known absolute path; enter a new workspace manually below.",
+  },
   provision: { zh: "准备任务", en: "Provision task" },
   provisioning: { zh: "正在准备", en: "Provisioning" },
   defaultAgent: {

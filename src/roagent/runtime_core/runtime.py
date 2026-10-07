@@ -51,6 +51,7 @@ from .models import (
     CommandReceipt,
     Event,
     Goal,
+    KnownWorktree,
     LivelinessLease,
     ManagedAgent,
     Observation,
@@ -2377,6 +2378,36 @@ class RuntimeCore:
     # ------------------------------------------------------------------
     # Resources and exclusive claims
     # ------------------------------------------------------------------
+
+    def list_known_worktrees(self) -> list[KnownWorktree]:
+        rows = self.__store.fetchall(
+            "SELECT resource.resource_id, resource.locator, resource.created_at, "
+            "COALESCE(MAX(claim.acquired_at), resource.created_at) AS last_used_at, "
+            "MAX(CASE WHEN claim.released_at IS NULL THEN claim.owner_task_id END) "
+            "AS active_task_id "
+            "FROM resources AS resource "
+            "LEFT JOIN resource_claims AS claim "
+            "ON claim.resource_id = resource.resource_id "
+            "WHERE resource.kind = 'worktree' "
+            "GROUP BY resource.resource_id, resource.locator, resource.created_at "
+            "ORDER BY last_used_at DESC, resource.resource_id DESC"
+        )
+
+        known: list[KnownWorktree] = []
+        for row in rows:
+            normalized = _normalized_absolute_worktree_locator(row["locator"])
+            if normalized is None:
+                continue
+            known.append(
+                KnownWorktree(
+                    resource_id=row["resource_id"],
+                    locator=normalized,
+                    created_at=row["created_at"],
+                    last_used_at=row["last_used_at"],
+                    active_task_id=row["active_task_id"],
+                )
+            )
+        return known
 
     def create_resource(
         self,

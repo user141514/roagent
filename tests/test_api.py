@@ -182,6 +182,53 @@ def test_fastapi_task_feedback_exposes_durable_projection_and_missing_task_404(
         assert missing.json()["detail"]["code"] == "TaskNotFoundError"
 
 
+def test_fastapi_known_worktrees_exposes_reusable_runtime_projection(tmp_path):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "known-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = runtime.create_agent(
+            command_id="known-worktree-api-agent-create",
+            name="worker",
+        ).result["agent_id"]
+        runtime.configure_agent(
+            command_id="known-worktree-api-agent-configure",
+            agent_id=agent_id,
+        )
+        runtime.activate_agent(
+            command_id="known-worktree-api-agent-activate",
+            agent_id=agent_id,
+        )
+        goal_id = runtime.create_goal(
+            command_id="known-worktree-api-goal-create",
+            title="Known worktree API",
+            acceptance_criteria="The operator can reuse a durable worktree locator.",
+        ).result["goal_id"]
+        provisioned = runtime.provision_task(
+            command_id="known-worktree-api-provision",
+            goal_id=goal_id,
+            title="active",
+            worktree_locator=str(worktree),
+            agent_id=agent_id,
+        )
+        task_id = provisioned.result["task_id"]
+
+    app = create_app(db_path)
+    with TestClient(app) as client:
+        response = client.get("/worktrees")
+        assert response.status_code == 200
+        assert response.json() == [
+            {
+                "resource_id": provisioned.result["resource_id"],
+                "locator": str(worktree.resolve()),
+                "created_at": response.json()[0]["created_at"],
+                "last_used_at": response.json()[0]["last_used_at"],
+                "active_task_id": task_id,
+            }
+        ]
+
+
 def test_fastapi_inventory_routes_expose_runtime_core_projections(tmp_path):
     app = create_app(tmp_path / "runtime.sqlite3")
     with TestClient(app) as client:
