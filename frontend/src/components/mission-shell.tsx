@@ -129,12 +129,18 @@ export function MissionShell({
   onViewChange,
   health,
   inspector,
+  onRefresh,
+  refreshDisabled,
+  isRefreshing,
   children,
 }: {
   activeView: WorkspaceKey;
   onViewChange: (view: WorkspaceKey) => void;
   health: unknown;
   inspector: ReactNode;
+  onRefresh: () => void;
+  refreshDisabled: boolean;
+  isRefreshing: boolean;
   children: ReactNode;
 }) {
   const healthState = runtimeHealthState(health);
@@ -211,18 +217,35 @@ export function MissionShell({
               <BilingualLabel copy={title.label} />
             </h1>
           </div>
-          <div className={healthState === "ready" ? "runtime-chip ready" : healthState === "unavailable" ? "runtime-chip down" : "runtime-chip"}>
-            <span />
-            <BilingualLabel
-              compact
-              copy={
-                healthState === "ready"
-                  ? shellCopy.runtimeReady
-                  : healthState === "unavailable"
-                    ? shellCopy.runtimeUnavailable
-                    : shellCopy.checkingRuntime
-              }
-            />
+          <div className="mission-topbar-actions">
+            <button
+              className="runtime-refresh-button"
+              type="button"
+              disabled={refreshDisabled || isRefreshing}
+              onClick={onRefresh}
+            >
+              <BilingualLabel
+                compact
+                copy={
+                  isRefreshing
+                    ? shellCopy.refreshingRuntime
+                    : shellCopy.refreshRuntime
+                }
+              />
+            </button>
+            <div className={healthState === "ready" ? "runtime-chip ready" : healthState === "unavailable" ? "runtime-chip down" : "runtime-chip"}>
+              <span />
+              <BilingualLabel
+                compact
+                copy={
+                  healthState === "ready"
+                    ? shellCopy.runtimeReady
+                    : healthState === "unavailable"
+                      ? shellCopy.runtimeUnavailable
+                      : shellCopy.checkingRuntime
+                }
+              />
+            </div>
           </div>
         </header>
 

@@ -412,6 +412,33 @@ code {
   letter-spacing: -0.02em;
 }
 
+.mission-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-refresh-button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: #4f4f4b;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.runtime-refresh-button:hover:not(:disabled) {
+  border-color: #c9c9c4;
+  background: #f7f7f5;
+}
+
+.runtime-refresh-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+
 .runtime-chip {
   display: inline-flex;
   align-items: center;

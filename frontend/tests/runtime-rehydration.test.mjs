@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   createRuntimeInventoryRefreshCoordinator,
+  refreshRuntimeProjectionOnce,
   rehydrateRuntimeInventory,
   rehydrateSelectedRuntimeProjection,
 } from "../src/runtime-rehydration.ts";
@@ -64,6 +65,58 @@ test("selected reconnect projection fences a detail commit after selection chang
 
   assert.equal(await attempt, false);
   assert.equal(allowCommit(), false);
+});
+
+test("manual Runtime refresh stops when inventory refresh fails", async () => {
+  let detailCalls = 0;
+
+  const refreshed = await refreshRuntimeProjectionOnce({
+    refreshInventory: async () => false,
+    refreshSelected: async () => {
+      detailCalls += 1;
+    },
+    shouldContinue: () => true,
+  });
+
+  assert.equal(refreshed, false);
+  assert.equal(detailCalls, 0);
+});
+
+test("manual Runtime refresh fences selected detail after cleanup", async () => {
+  let active = true;
+  let detailCalls = 0;
+
+  const refreshed = await refreshRuntimeProjectionOnce({
+    refreshInventory: async () => {
+      active = false;
+      return true;
+    },
+    refreshSelected: async () => {
+      detailCalls += 1;
+    },
+    shouldContinue: () => active,
+  });
+
+  assert.equal(refreshed, false);
+  assert.equal(detailCalls, 0);
+});
+
+test("manual Runtime refresh updates inventory then current detail once", async () => {
+  const calls = [];
+
+  const refreshed = await refreshRuntimeProjectionOnce({
+    refreshInventory: async () => {
+      calls.push("inventory");
+      return true;
+    },
+    refreshSelected: async () => {
+      calls.push("detail");
+    },
+    shouldContinue: () => true,
+  });
+
+  assert.equal(refreshed, true);
+  assert.deepEqual(calls, ["inventory", "detail"]);
 });
 
 test("Runtime inventory rehydration retries a transient failure then succeeds", async () => {

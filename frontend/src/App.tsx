@@ -11,6 +11,7 @@ import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { monitorRuntimeHealth, runtimeHealthState } from "./runtime-health";
 import {
   createRuntimeInventoryRefreshCoordinator,
+  refreshRuntimeProjectionOnce,
   rehydrateRuntimeInventory,
   rehydrateSelectedRuntimeProjection,
   type RuntimeReconnectSelection,
@@ -166,6 +167,7 @@ export function App() {
     () => createRuntimeInventoryRefreshCoordinator(),
     [],
   );
+  const manualRuntimeRefreshLock = useRef(false);
   const [health, setHealth] = useState<unknown>({ status: "loading" });
   const currentHealthState = runtimeHealthState(health);
   const [activeView, setActiveView] = useState<WorkspaceKey>("overview");
@@ -178,6 +180,8 @@ export function App() {
   const [artifacts, setArtifacts] = useState<ArtifactView[]>([]);
   const [topics, setTopics] = useState<TopicView[]>([]);
   const [inventoryError, setInventoryError] = useState("");
+  const [isRefreshingRuntimeProjection, setIsRefreshingRuntimeProjection] =
+    useState(false);
 
   const [goalTitle, setGoalTitle] = useState("Ship reliable local agent runtime");
   const [goalAcceptanceCriteria, setGoalAcceptanceCriteria] = useState(
@@ -303,6 +307,81 @@ export function App() {
       return { kind: "channel", id: selectedTopicIdRef.current };
     }
     return null;
+  }
+
+  async function refreshCurrentSelectedProjection(): Promise<void> {
+    if (
+      activeViewRef.current === "tasks" &&
+      selectedTaskIdRef.current
+    ) {
+      const selectedId = selectedTaskIdRef.current;
+      const shouldCommit = () =>
+        activeViewRef.current === "tasks" &&
+        selectedTaskIdRef.current === selectedId &&
+        manualRuntimeRefreshLock.current;
+
+      const snapshot = await observeAuthoritativeTaskSnapshot(
+        selectedId,
+        undefined,
+        shouldCommit,
+      );
+
+      if (!shouldCommit()) {
+        return;
+      }
+
+      await Promise.all([
+        loadTaskFeedback(selectedId),
+        loadTaskEvidence(selectedId),
+        taskOwnsActiveWorktree(snapshot.state)
+          ? loadTaskWorktree(selectedId)
+          : Promise.resolve(clearSelectedTaskWorktree()),
+      ]);
+      return;
+    }
+
+    const capturedSelection = currentReconnectSelection();
+    await rehydrateSelectedRuntimeProjection({
+      capturedSelection,
+      currentSelection: currentReconnectSelection,
+      shouldContinue: () => manualRuntimeRefreshLock.current,
+      refresh: async (selection, shouldCommit) => {
+        if (selection.kind === "goal") {
+          return await loadGoal(selection.id, shouldCommit);
+        }
+        if (selection.kind === "artifact") {
+          return await loadArtifact(selection.id, shouldCommit);
+        }
+        if (selection.kind === "task-artifacts") {
+          return await loadTaskArtifacts(selection.id, shouldCommit);
+        }
+        return await loadTopic(selection.id, shouldCommit);
+      },
+    });
+  }
+
+  async function refreshRuntimeProjection() {
+    if (
+      currentHealthState !== "ready" ||
+      manualRuntimeRefreshLock.current
+    ) {
+      return;
+    }
+
+    manualRuntimeRefreshLock.current = true;
+    setIsRefreshingRuntimeProjection(true);
+
+    try {
+      await refreshRuntimeProjectionOnce({
+        refreshInventory: () =>
+          refreshInventories(() => manualRuntimeRefreshLock.current),
+        refreshSelected: refreshCurrentSelectedProjection,
+        shouldContinue: () => manualRuntimeRefreshLock.current,
+      });
+    } finally {
+      manualRuntimeRefreshLock.current = false;
+      setIsRefreshingRuntimeProjection(false);
+    }
   }
 
   useEffect(() => {
@@ -1520,6 +1599,9 @@ export function App() {
         </>
       }
       onViewChange={setActiveView}
+      onRefresh={() => void refreshRuntimeProjection()}
+      refreshDisabled={currentHealthState !== "ready"}
+      isRefreshing={isRefreshingRuntimeProjection}
     >
       {inventoryError ? <div className="error-banner">{inventoryError}</div> : null}
       {activeView === "overview" ? (

@@ -14,6 +14,8 @@ export const shellCopy = {
   runtimeReady: { zh: "运行时就绪", en: "Runtime ready" },
   runtimeUnavailable: { zh: "运行时不可用", en: "Runtime unavailable" },
   checkingRuntime: { zh: "检查运行时", en: "Checking runtime" },
+  refreshRuntime: { zh: "刷新", en: "Refresh" },
+  refreshingRuntime: { zh: "刷新中", en: "Refreshing" },
   nav: {
     overview: {
       label: { zh: "总览", en: "Overview" },

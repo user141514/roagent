@@ -1380,3 +1380,31 @@ restart scope creep.
 Checkpoint V is accepted after 33 frontend reconnect/concurrency tests, 205 green
 Python tests, full static gates, no-reload inventory/detail reconnect evidence,
 and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 26 — Operator-triggered authoritative refresh
+
+Authority: `docs/MISSION_CONTROL_OPERATOR_REFRESH_V1_SPEC.md`.
+
+### Task 26.1 — One-shot Runtime refresh ✅
+
+Add a topbar Refresh action that rereads authoritative inventory and the current
+selected projection once, using existing generation and selection fences.
+
+### Task 26.2 — No hidden polling regression ✅
+
+Verify external healthy-Runtime mutations stay invisible until the operator
+explicitly clicks Refresh.
+
+### Task 26.3 — Real browser inventory/detail acceptance ✅
+
+Verify Goals 0→1 and selected Goal Bound Tasks 0→1 only after Refresh while
+Runtime remains continuously healthy.
+
+### Checkpoint W — operator refresh ownership audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking duplicate refresh, stale commit,
+selection leaks, hidden polling, lifecycle inversion, and scope creep.
+
+Checkpoint W is accepted after 36 frontend refresh/concurrency tests, 205 green
+Python tests, full static gates, healthy-Runtime inventory/detail manual-refresh
+evidence, and independent read-only OMP review: **PASS / ON_PLAN**.

@@ -61,6 +61,28 @@ export async function rehydrateSelectedRuntimeProjection(
   return await options.refresh(captured, shouldCommit);
 }
 
+export type RuntimeProjectionRefreshOptions = {
+  refreshInventory: () => Promise<boolean>;
+  refreshSelected: () => Promise<void>;
+  shouldContinue: () => boolean;
+};
+
+export async function refreshRuntimeProjectionOnce(
+  options: RuntimeProjectionRefreshOptions,
+): Promise<boolean> {
+  if (!options.shouldContinue()) {
+    return false;
+  }
+
+  const inventoryRefreshed = await options.refreshInventory();
+  if (!inventoryRefreshed || !options.shouldContinue()) {
+    return false;
+  }
+
+  await options.refreshSelected();
+  return options.shouldContinue();
+}
+
 export type RuntimeInventoryRehydrationOptions = {
   refresh: () => Promise<boolean>;
   shouldContinue: () => boolean;
