@@ -95,6 +95,45 @@ class Supervisor:
                 evidence_observation_id=observed.result["observation_id"],
             )
             raise
+        except TimeoutError:
+            # Dispatch-time timeout remains UNKNOWN by contract. Do not probe here:
+            # the external execution may still be alive and later reconciliation owns it.
+            raise
+        except Exception:
+            current = self._runtime.get_task(task_id)
+            if (
+                current.state is TaskState.RUNNING
+                and current.incarnation_id == incarnation_id
+            ):
+                try:
+                    observation = await self._adapter.observe_task(current)
+                except Exception:
+                    observation = None
+
+                if observation is not None and observation.lost:
+                    latest = self._runtime.get_task(task_id)
+                    if (
+                        latest.state is TaskState.RUNNING
+                        and latest.incarnation_id == incarnation_id
+                    ):
+                        observed = self._runtime._record_adapter_loss(
+                            command_id=(
+                                f"supervisor:{task_id}:loss-observation-after-error:"
+                                f"{incarnation_id}"
+                            ),
+                            task_id=task_id,
+                            incarnation_id=incarnation_id,
+                            lease_id=lease_id,
+                        )
+                        self._runtime.fail_task(
+                            command_id=(
+                                f"supervisor:{task_id}:fail-after-observed-loss:"
+                                f"{incarnation_id}"
+                            ),
+                            task_id=task_id,
+                            evidence_observation_id=observed.result["observation_id"],
+                        )
+            raise
         for index, feedback in enumerate(execution.feedback, start=1):
             self._runtime.record_task_feedback(
                 command_id=f"supervisor:{task_id}:feedback:{index}",

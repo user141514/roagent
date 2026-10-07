@@ -1054,3 +1054,58 @@ scope expansion.
 Checkpoint P is accepted after 16 frontend recovery/execution concurrency tests,
 full green gates, final-build browser Run/Cancel/selection-isolation evidence, and
 independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 20 — V1.8 proven post-dispatch execution failure
+
+Authority: `docs/RUNTIME_V1_8_POSTDISPATCH_FAILURE_SPEC.md`.
+
+This slice closes only post-dispatch execution failures for which the adapter can
+immediately provide trusted existing `adapter.lost` evidence. UNKNOWN effects
+remain conservative.
+
+### Task 20.1 — Supervisor immediate observed-loss closure ✅
+
+On non-timeout post-dispatch exceptions, observe the same execution once. If the
+adapter proves `lost=true`, reread Task identity/state and close through existing
+Runtime Core `adapter.lost -> failed` evidence.
+
+Acceptance:
+- confirmed loss produces FAILED and releases ownership,
+- original execution exception is re-raised,
+- unconfirmed loss or observation failure remains RUNNING,
+- TimeoutError remains UNKNOWN and does not enter this path,
+- concurrent cancellation wins over an in-flight loss observation.
+
+### Task 20.2 — Codex terminal protocol-loss mapping ✅
+
+When the Codex subprocess has exited but its terminal JSONL is unusable, mark the
+registered execution as lost so Supervisor can use the existing evidence gate.
+
+Acceptance:
+- protocol failure after process exit reports `lost=true`,
+- non-zero exits preserve existing loss behavior,
+- execution timeout remains alive/UNKNOWN,
+- cancellation-requested termination is not reclassified as loss.
+
+### Task 20.3 — Live post-dispatch failure acceptance ✅
+
+Run a disposable schema-v3 Runtime through the supported API/operator path with
+an adapter that dispatches and then fails while proving loss.
+
+Acceptance:
+- Run request reports the provider error,
+- authoritative Task projection is FAILED,
+- evidence is incarnation-bound `adapter.lost`,
+- active worktree claim and liveliness lease are released,
+- reopening the same SQLite database reconstructs the same terminal state.
+
+### Checkpoint Q — post-dispatch failure ownership audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking accidental timeout closure,
+generic-exception-as-truth, cancellation races, stale incarnation evidence,
+resource/lease leaks, Codex cancellation misclassification, blind retry, and
+backend/operator regressions.
+
+Checkpoint Q is accepted after 21 focused post-dispatch/UNKNOWN/Codex tests,
+195 green Python tests, full frontend/static gates, live API + Mission Control +
+restart evidence, and independent read-only OMP review: **PASS / ON_PLAN**.

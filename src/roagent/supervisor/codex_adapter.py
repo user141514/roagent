@@ -206,7 +206,12 @@ class CodexExecAdapter:
                 f"codex exec exited with status {returncode}: {detail[:2000]}"
             )
 
-        return _parse_jsonl(stdout)
+        try:
+            return _parse_jsonl(stdout)
+        except CodexProtocolError:
+            if not record.cancel_requested:
+                record.lost = True
+            raise
 
     async def cancel_task(self, task: ActionTask) -> AdapterCancellation:
         key = _process_key(task)

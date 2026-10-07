@@ -222,5 +222,51 @@ def test_codex_exec_adapter_requires_final_message_and_completed_turn(
         fake_create_subprocess_exec,
     )
 
+    adapter = CodexExecAdapter(codex_command="codex-test")
+    context = _context(worktree)
+
     with pytest.raises(CodexProtocolError):
-        asyncio.run(CodexExecAdapter(codex_command="codex-test").start_task(_context(worktree)))
+        asyncio.run(adapter.start_task(context))
+
+    observed = asyncio.run(adapter.observe_task(context.task))
+    assert observed.alive is False
+    assert observed.lost is True
+
+
+def test_supervisor_closes_terminal_codex_protocol_failure(tmp_path, monkeypatch):
+    worktree = tmp_path / "terminal-protocol-failure"
+    worktree.mkdir()
+    stdout = (
+        json.dumps({"type": "turn.started"})
+        + "\n"
+        + json.dumps({"type": "turn.completed", "usage": {}})
+        + "\n"
+    ).encode()
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        del args, kwargs
+        return FakeProcess(stdout=stdout)
+
+    monkeypatch.setattr(
+        "roagent.supervisor.codex_adapter.asyncio.create_subprocess_exec",
+        fake_create_subprocess_exec,
+    )
+
+    with RuntimeCore(tmp_path / "runtime.sqlite3") as runtime:
+        task_id, resource_id, claim_id = _prepared_task(runtime, worktree)
+        adapter = CodexExecAdapter(codex_command="codex-test")
+
+        with pytest.raises(CodexProtocolError):
+            asyncio.run(Supervisor(runtime=runtime, adapter=adapter).run_task(task_id))
+
+        failed = runtime.get_task(task_id)
+        assert failed.state is TaskState.FAILED
+        assert failed.evidence_observation_id is not None
+
+        observation = runtime.get_observation(failed.evidence_observation_id)
+        assert observation.kind == "adapter.lost"
+        assert observation.value["lost"] is True
+        assert observation.incarnation_id == failed.incarnation_id
+
+        assert runtime.get_resource_claim(claim_id).released_at is not None
+        assert runtime.list_active_resource_claims(resource_id) == []
