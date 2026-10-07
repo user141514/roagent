@@ -938,11 +938,11 @@ Acceptance:
 - failure/warning paths have visible user-facing status,
 - static/full-suite gates remain green.
 
-### Checkpoint N — launcher ownership and idempotency audit
+### Checkpoint N — launcher ownership and idempotency audit ✅ PASS / ON_PLAN
 
 Run an independent read-only OMP audit attacking duplicate process creation,
 foreign-port handling, hidden second truth sources, Watchdog ownership drift,
 console-window regressions, shortcut reproducibility, and Electron scope drift.
 
-Do not accept Checkpoint N until tests, live Windows evidence and OMP review are
-green.
+Checkpoint N is accepted after green static/full-suite gates, live Windows evidence,
+and an independent read-only OMP review: **PASS / ON_PLAN**, no blockers.
