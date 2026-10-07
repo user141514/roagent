@@ -41,6 +41,81 @@ def test_fastapi_adapter_builds_objects_and_returns_structured_state(tmp_path):
         assert shown.json()["title"] == "api task"
 
 
+def test_fastapi_task_evidence_exposes_bound_terminal_observation(tmp_path):
+    db_path = tmp_path / "runtime.sqlite3"
+    worktree = tmp_path / "evidence-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db_path) as runtime:
+        agent_id = runtime.create_agent(
+            command_id="evidence-api-agent-create",
+            name="evidence worker",
+        ).result["agent_id"]
+        runtime.configure_agent(
+            command_id="evidence-api-agent-configure",
+            agent_id=agent_id,
+        )
+        runtime.activate_agent(
+            command_id="evidence-api-agent-activate",
+            agent_id=agent_id,
+        )
+        task_id = runtime.create_task(
+            command_id="evidence-api-task-create",
+            agent_id=agent_id,
+            title="evidence task",
+        ).result["task_id"]
+
+    app = create_app(db_path)
+    with TestClient(app) as client:
+        pending = client.get(f"/tasks/{task_id}/evidence")
+        assert pending.status_code == 200
+        assert pending.json() is None
+
+    with RuntimeCore(db_path) as runtime:
+        resource_id = runtime.create_resource(
+            command_id="evidence-api-resource-create",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="evidence-api-resource-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(
+            command_id="evidence-api-task-start",
+            task_id=task_id,
+        )
+        running = runtime.get_task(task_id)
+        assert running.incarnation_id is not None
+        observed = runtime._record_adapter_result(
+            command_id="evidence-api-result-observation",
+            task_id=task_id,
+            incarnation_id=running.incarnation_id,
+            value={"summary": "done"},
+        )
+        runtime.succeed_task(
+            command_id="evidence-api-task-succeed",
+            task_id=task_id,
+            evidence_observation_id=observed.result["observation_id"],
+        )
+
+    app = create_app(db_path)
+    with TestClient(app) as client:
+        response = client.get(f"/tasks/{task_id}/evidence")
+        assert response.status_code == 200
+        assert response.json()["observation_id"] == observed.result["observation_id"]
+        assert response.json()["classification"] == "observed"
+        assert response.json()["source"] == "agent-adapter"
+        assert response.json()["kind"] == "adapter.result"
+        assert response.json()["subject_id"] == task_id
+        assert response.json()["value"] == {"summary": "done"}
+
+        missing = client.get("/tasks/task_missing/evidence")
+        assert missing.status_code == 404
+        assert missing.json()["detail"]["code"] == "TaskNotFoundError"
+
+
 def test_fastapi_task_feedback_exposes_durable_projection_and_missing_task_404(
     tmp_path,
 ):

@@ -165,6 +165,43 @@ export const taskCopy = {
   worktree: { zh: "工作区绑定", en: "Worktree binding" },
   incarnation: { zh: "执行世代", en: "Incarnation" },
   evidence: { zh: "证据", en: "Evidence" },
+  evidenceTitle: { zh: "终态证据", en: "Terminal evidence" },
+  evidenceDescription: {
+    zh: "只展示 Runtime Core 已接受并绑定到当前 Task 的持久化证据。",
+    en: "Shows only durable evidence accepted by Runtime Core and bound to this Task.",
+  },
+  noEvidenceDetails: {
+    zh: "当前 Task 还没有绑定终态证据。",
+    en: "This Task has no accepted terminal evidence yet.",
+  },
+  evidenceResult: {
+    zh: "运行时接受了 Agent 返回的结果作为成功证据。",
+    en: "Runtime accepted the Agent result as completion evidence.",
+  },
+  evidenceCancelled: {
+    zh: "Agent adapter 已确认取消执行。",
+    en: "The Agent adapter confirmed cancellation.",
+  },
+  evidenceLost: {
+    zh: "运行时确认外部执行已经丢失或异常终止，因此 Task 被判定失败。",
+    en: "Runtime confirmed the external execution was lost or terminated unexpectedly, so the Task failed.",
+  },
+  evidenceStartRejected: {
+    zh: "执行在外部副作用发生前被明确拒绝",
+    en: "Execution was explicitly rejected before any external effect started",
+  },
+  evidenceOperatorReconcile: {
+    zh: "操作员确认外部执行已经静止，Runtime 据此完成恢复",
+    en: "The operator confirmed the external effect was quiescent and Runtime reconciled from that evidence",
+  },
+  evidenceGeneric: {
+    zh: "Runtime 已接受该终态证据",
+    en: "Runtime accepted this terminal evidence",
+  },
+  failureRecorded: {
+    zh: "任务已失败；Runtime 已记录持久化失败证据",
+    en: "Task failed; Runtime recorded durable failure evidence",
+  },
   outcomeKicker: { zh: "执行产出", en: "Execution outcome" },
   outcomeTitle: { zh: "任务结果", en: "Task result" },
   noResult: {

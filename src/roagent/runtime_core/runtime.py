@@ -2355,6 +2355,25 @@ class RuntimeCore:
             for row in rows
         ]
 
+    def get_task_evidence(self, task_id: str) -> Observation | None:
+        task = self.get_task(task_id)
+        if task.evidence_observation_id is None:
+            return None
+
+        evidence = self.get_observation(task.evidence_observation_id)
+        if evidence.subject_id != task.task_id:
+            raise RuntimeInvariantError(
+                f"task {task_id} evidence {evidence.observation_id} belongs to "
+                f"{evidence.subject_id}"
+            )
+        if evidence.incarnation_id != task.incarnation_id:
+            raise RuntimeInvariantError(
+                f"task {task_id} evidence {evidence.observation_id} incarnation "
+                f"{evidence.incarnation_id!r} does not match task incarnation "
+                f"{task.incarnation_id!r}"
+            )
+        return evidence
+
     # ------------------------------------------------------------------
     # Resources and exclusive claims
     # ------------------------------------------------------------------

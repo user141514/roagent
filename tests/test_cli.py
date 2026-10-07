@@ -64,6 +64,75 @@ def test_cli_can_build_minimal_runtime_objects_and_inspect_task(tmp_path, capsys
     assert shown["title"] == "inspect me"
 
 
+def test_cli_task_evidence_reads_bound_terminal_observation(tmp_path, capsys):
+    db = str(tmp_path / "runtime.sqlite3")
+    worktree = tmp_path / "evidence-worktree"
+    worktree.mkdir()
+
+    with RuntimeCore(db) as runtime:
+        agent_id = runtime.create_agent(
+            command_id="evidence-cli-agent-create",
+            name="evidence worker",
+        ).result["agent_id"]
+        runtime.configure_agent(
+            command_id="evidence-cli-agent-configure",
+            agent_id=agent_id,
+        )
+        runtime.activate_agent(
+            command_id="evidence-cli-agent-activate",
+            agent_id=agent_id,
+        )
+        task_id = runtime.create_task(
+            command_id="evidence-cli-task-create",
+            agent_id=agent_id,
+            title="evidence task",
+        ).result["task_id"]
+        resource_id = runtime.create_resource(
+            command_id="evidence-cli-resource-create",
+            kind="worktree",
+            locator=str(worktree),
+        ).result["resource_id"]
+        runtime.claim_resource(
+            command_id="evidence-cli-resource-claim",
+            resource_id=resource_id,
+            owner_task_id=task_id,
+        )
+        runtime.start_task(
+            command_id="evidence-cli-task-start",
+            task_id=task_id,
+        )
+        running = runtime.get_task(task_id)
+        assert running.incarnation_id is not None
+        observed = runtime._record_adapter_result(
+            command_id="evidence-cli-result-observation",
+            task_id=task_id,
+            incarnation_id=running.incarnation_id,
+            value={"summary": "done"},
+        )
+        runtime.succeed_task(
+            command_id="evidence-cli-task-succeed",
+            task_id=task_id,
+            evidence_observation_id=observed.result["observation_id"],
+        )
+
+    evidence = _run_cli(
+        capsys,
+        "--db",
+        db,
+        "task",
+        "evidence",
+        "--task-id",
+        task_id,
+    )
+
+    assert evidence["observation_id"] == observed.result["observation_id"]
+    assert evidence["classification"] == "observed"
+    assert evidence["source"] == "agent-adapter"
+    assert evidence["kind"] == "adapter.result"
+    assert evidence["subject_id"] == task_id
+    assert evidence["value"] == {"summary": "done"}
+
+
 def test_cli_task_feedback_reads_durable_projection(tmp_path, capsys):
     db = str(tmp_path / "runtime.sqlite3")
     worktree = tmp_path / "feedback-worktree"

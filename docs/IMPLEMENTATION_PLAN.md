@@ -1164,3 +1164,58 @@ streaming/logging scope creep.
 Checkpoint R is accepted after projection/API/CLI/generated-client coverage,
 16 frontend tests, 198 green Python tests, full static gates, restarted real-browser
 outcome evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 22 — Durable Task evidence explanation
+
+Authority: `docs/MISSION_CONTROL_TASK_EVIDENCE_V1_SPEC.md`.
+
+This slice turns the Task's already-accepted terminal evidence id into a bounded,
+read-only operator explanation without moving lifecycle authority out of Runtime
+Core.
+
+### Task 22.1 — Task evidence projection parity ✅
+
+Add a Task-scoped read-only evidence projection.
+
+Acceptance:
+- Task without evidence returns null,
+- missing Task raises `TaskNotFoundError`,
+- bound evidence must match Task id and incarnation,
+- CLI exposes `task evidence --task-id`,
+- FastAPI exposes `GET /tasks/{task_id}/evidence`,
+- OpenAPI/generated TypeScript client stay schema-consistent.
+
+### Task 22.2 — Mission Control evidence explanation ✅
+
+Render the accepted terminal evidence directly in the selected Task sheet.
+
+Acceptance:
+- evidence uses an independent selection-generation gate,
+- known evidence kinds receive concise bilingual explanation,
+- kind/source/time/value remain inspectable,
+- evidence never becomes lifecycle truth,
+- authoritative FAILED state is not replaced by a generic Run transport error.
+
+### Task 22.3 — Real failed-Task browser acceptance ✅
+
+Run the production-built Mission Control against a disposable Runtime whose
+adapter rejects execution before an external effect and therefore produces
+trusted `adapter.start_rejected` failure evidence.
+
+Acceptance:
+- browser Run click ends with authoritative FAILED,
+- evidence card displays the durable rejection reason,
+- generic Internal Server Error is not the primary Task conclusion,
+- worktree claim is released,
+- restart of the same SQLite database preserves the same evidence explanation.
+
+### Checkpoint S — Task evidence authority audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking evidence/lifecycle inversion,
+wrong-task or wrong-incarnation evidence, stale cross-selection response,
+provider-private leakage, generic observation-surface creep, transport-error
+masking of UNKNOWN states, and generated-client drift.
+
+Checkpoint S is accepted after Task-evidence projection/API/CLI/generated-client
+coverage, 18 frontend tests, 205 green Python tests, full static gates, failed-Task
+browser/restart evidence, and independent read-only OMP review: **PASS / ON_PLAN**.

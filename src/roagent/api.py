@@ -39,6 +39,7 @@ from .runtime_core.models import (
     Goal,
     LivelinessLease,
     ManagedAgent,
+    Observation,
     TaskFeedback,
     Topic,
     TopicDelivery,
@@ -187,6 +188,19 @@ class TaskFeedbackView(BaseModel):
     created_at: str
 
 
+class TaskEvidenceView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    observation_id: str
+    classification: str
+    source: str
+    kind: str
+    subject_id: str
+    incarnation_id: str | None
+    value: dict[str, Any]
+    observed_at: str
+
+
 class ChannelPolicyView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -331,6 +345,10 @@ def _task(value: ActionTask) -> TaskView:
 
 def _task_feedback(value: TaskFeedback) -> TaskFeedbackView:
     return TaskFeedbackView.model_validate(value)
+
+
+def _task_evidence(value: Observation) -> TaskEvidenceView:
+    return TaskEvidenceView.model_validate(value)
 
 
 def _topic(value: Topic) -> TopicView:
@@ -554,6 +572,17 @@ def create_app(
             _task_feedback(item)
             for item in _runtime(request).list_task_feedback(task_id)
         ]
+
+    @app.get(
+        "/tasks/{task_id}/evidence",
+        response_model=TaskEvidenceView | None,
+    )
+    async def get_task_evidence(
+        task_id: str,
+        request: Request,
+    ) -> TaskEvidenceView | None:
+        evidence = _runtime(request).get_task_evidence(task_id)
+        return _task_evidence(evidence) if evidence is not None else None
 
     @app.post("/tasks/{task_id}/abandon", response_model=TaskView)
     async def abandon_task(

@@ -1885,7 +1885,8 @@ code {
 }
 
 .task-outcome-json pre,
-.task-feedback-payload pre {
+.task-feedback-payload pre,
+.task-evidence-json pre {
   max-height: 220px;
   margin: 0;
   overflow: auto;
@@ -1896,6 +1897,62 @@ code {
   color: #343630;
   font: 9.5px/1.5 var(--mono);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-evidence-card {
+  grid-column: 1 / -1;
+}
+
+.task-evidence-description {
+  display: grid;
+  gap: 3px;
+  margin: -2px 0 10px;
+  color: #686964;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.task-evidence-description span {
+  color: #8a8b85;
+  font-size: 9px;
+}
+
+.task-evidence-content {
+  display: grid;
+  gap: 9px;
+}
+
+.task-evidence-summary {
+  display: grid;
+  gap: 3px;
+  padding: 10px 11px;
+  border: 1px solid #d9dfeb;
+  border-radius: 8px;
+  background: #f7f9fd;
+}
+
+.task-evidence-summary strong {
+  color: #323946;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.task-evidence-summary span {
+  color: #687083;
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.task-evidence-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  color: #777a75;
+  font: 8.5px/1.35 var(--mono);
+}
+
+.task-evidence-meta code {
   overflow-wrap: anywhere;
 }
 

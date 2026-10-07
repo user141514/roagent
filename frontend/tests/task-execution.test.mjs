@@ -7,6 +7,7 @@ import {
   createTaskOperationLock,
   createTaskSnapshotCoordinator,
   observeTaskRun,
+  shouldSurfaceRunRequestError,
 } from "../src/task-execution.ts";
 
 const deferred = () => {
@@ -18,6 +19,16 @@ const deferred = () => {
   });
   return { promise, resolve, reject };
 };
+
+test("run transport error stays visible for authoritative RUNNING unknown state", () => {
+  assert.equal(shouldSurfaceRunRequestError("running", new Error("timeout")), true);
+  assert.equal(shouldSurfaceRunRequestError("pending", new Error("timeout")), true);
+  assert.equal(shouldSurfaceRunRequestError("failed", new Error("provider failed")), false);
+  assert.equal(shouldSurfaceRunRequestError("cancelled", new Error("terminated")), false);
+  assert.equal(shouldSurfaceRunRequestError("cancelling", new Error("terminated")), false);
+  assert.equal(shouldSurfaceRunRequestError("succeeded", new Error("transport")), false);
+  assert.equal(shouldSurfaceRunRequestError("running", null), false);
+});
 
 test("operation lock rejects a duplicate before any async boundary", () => {
   const lock = createTaskOperationLock();
@@ -84,6 +95,18 @@ test("worktree response is rejected after selected Task changes", () => {
 
   const taskBTicket = gate.begin("task_b");
   assert.equal(gate.canCommit(taskBTicket, "task_b"), true);
+});
+
+test("evidence response is rejected after selected Task changes", () => {
+  const evidenceGate = createSelectedTaskDetailGate();
+  const taskATicket = evidenceGate.begin("task_a");
+
+  evidenceGate.invalidate();
+
+  assert.equal(evidenceGate.canCommit(taskATicket, "task_b"), false);
+
+  const taskBTicket = evidenceGate.begin("task_b");
+  assert.equal(evidenceGate.canCommit(taskBTicket, "task_b"), true);
 });
 
 test("RUNNING becomes observable before the long run request settles", async () => {

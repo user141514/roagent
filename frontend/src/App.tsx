@@ -14,6 +14,7 @@ import {
   createTaskOperationLock,
   createTaskSnapshotCoordinator,
   observeTaskRun,
+  shouldSurfaceRunRequestError,
 } from "./task-execution";
 import type { components } from "./runtime-client/schema";
 import {
@@ -36,6 +37,7 @@ type GoalView = components["schemas"]["GoalView"];
 type ArtifactView = components["schemas"]["ArtifactView"];
 type TaskView = components["schemas"]["TaskView"];
 type TaskFeedbackView = components["schemas"]["TaskFeedbackView"];
+type TaskEvidenceView = components["schemas"]["TaskEvidenceView"];
 type EventView = components["schemas"]["EventView"];
 type CommandReceiptView = components["schemas"]["CommandReceiptView"];
 type ResourceBindingView = components["schemas"]["ResourceBindingView"];
@@ -74,6 +76,41 @@ function taskOwnsActiveWorktree(state: string): boolean {
   return state === "pending" || state === "running" || state === "cancelling";
 }
 
+function taskEvidenceExplanation(evidence: TaskEvidenceView) {
+  const reason =
+    typeof evidence.value.reason === "string" && evidence.value.reason.trim()
+      ? evidence.value.reason.trim()
+      : null;
+
+  switch (evidence.kind) {
+    case "adapter.result":
+      return taskCopy.evidenceResult;
+    case "adapter.cancelled":
+      return taskCopy.evidenceCancelled;
+    case "adapter.lost":
+      return taskCopy.evidenceLost;
+    case "adapter.start_rejected":
+      return reason
+        ? {
+            zh: taskCopy.evidenceStartRejected.zh + "：" + reason,
+            en: taskCopy.evidenceStartRejected.en + ": " + reason,
+          }
+        : taskCopy.evidenceStartRejected;
+    case "operator.external_effect_quiescent":
+      return reason
+        ? {
+            zh: taskCopy.evidenceOperatorReconcile.zh + "：" + reason,
+            en: taskCopy.evidenceOperatorReconcile.en + ": " + reason,
+          }
+        : taskCopy.evidenceOperatorReconcile;
+    default:
+      return {
+        zh: taskCopy.evidenceGeneric.zh + "：" + evidence.kind,
+        en: taskCopy.evidenceGeneric.en + ": " + evidence.kind,
+      };
+  }
+}
+
 export function App() {
   const client = useMemo(() => createRuntimeClient(window.location.origin), []);
   const refreshAgentInventory = useMemo(
@@ -91,6 +128,10 @@ export function App() {
     [],
   );
   const selectedTaskFeedbackGate = useMemo(
+    () => createSelectedTaskDetailGate(),
+    [],
+  );
+  const selectedTaskEvidenceGate = useMemo(
     () => createSelectedTaskDetailGate(),
     [],
   );
@@ -121,6 +162,8 @@ export function App() {
   const [taskWorktree, setTaskWorktree] = useState<ResourceBindingView | null>(null);
   const [taskFeedback, setTaskFeedback] = useState<TaskFeedbackView[]>([]);
   const [taskFeedbackError, setTaskFeedbackError] = useState("");
+  const [taskEvidence, setTaskEvidence] = useState<TaskEvidenceView | null>(null);
+  const [taskEvidenceError, setTaskEvidenceError] = useState("");
   const [taskError, setTaskError] = useState("");
   const [taskActionMessage, setTaskActionMessage] = useState("");
   const [reconcileReason, setReconcileReason] = useState("");
@@ -301,6 +344,33 @@ export function App() {
     setTaskFeedbackError("");
   }
 
+  async function loadTaskEvidence(id: string): Promise<TaskEvidenceView | null> {
+    const ticket = selectedTaskEvidenceGate.begin(id);
+    const { data, error } = await client.GET("/tasks/{task_id}/evidence", {
+      params: { path: { task_id: id } },
+    });
+
+    if (!selectedTaskEvidenceGate.canCommit(ticket, selectedTaskIdRef.current)) {
+      return data ?? null;
+    }
+
+    if (error) {
+      setTaskEvidence(null);
+      setTaskEvidenceError(errorText(error));
+      return null;
+    }
+
+    setTaskEvidence(data ?? null);
+    setTaskEvidenceError("");
+    return data ?? null;
+  }
+
+  function clearSelectedTaskEvidence() {
+    selectedTaskEvidenceGate.invalidate();
+    setTaskEvidence(null);
+    setTaskEvidenceError("");
+  }
+
   async function loadGoal(id: string) {
     setGoalError("");
     setGoalId(id);
@@ -412,6 +482,7 @@ export function App() {
     setTask(null);
     clearSelectedTaskWorktree();
     clearSelectedTaskFeedback();
+    clearSelectedTaskEvidence();
     setTaskId(id);
     selectedTaskIdRef.current = id;
 
@@ -431,6 +502,7 @@ export function App() {
 
     await Promise.all([
       loadTaskFeedback(id),
+      loadTaskEvidence(id),
       taskOwnsActiveWorktree(loadedTask.state)
         ? loadTaskWorktree(id)
         : Promise.resolve(clearSelectedTaskWorktree()),
@@ -587,6 +659,7 @@ export function App() {
     }
     if (selectedTaskIdRef.current === abandonedTaskId) {
       clearSelectedTaskWorktree();
+      clearSelectedTaskEvidence();
     }
     setTaskActionMessage(
       taskCopy.abandoned.zh + " · " + taskCopy.abandoned.en,
@@ -627,6 +700,7 @@ export function App() {
       if (selectedTaskIdRef.current === runningTaskId) {
         await Promise.all([
           loadTaskFeedback(runningTaskId),
+          loadTaskEvidence(runningTaskId),
           taskOwnsActiveWorktree(result.task.state)
             ? loadTaskWorktree(runningTaskId)
             : Promise.resolve(clearSelectedTaskWorktree()),
@@ -634,12 +708,16 @@ export function App() {
       }
 
       const authoritativeState = result.task.state;
-      if (
-        result.requestError &&
-        authoritativeState !== "succeeded" &&
-        authoritativeState !== "cancelled" &&
-        authoritativeState !== "cancelling" &&
-        authoritativeState !== "running"
+      if (authoritativeState === "failed") {
+        setTaskError("");
+        setTaskActionMessage(
+          taskCopy.failureRecorded.zh + " · " + taskCopy.failureRecorded.en,
+        );
+      } else if (
+        shouldSurfaceRunRequestError(
+          authoritativeState,
+          result.requestError,
+        )
       ) {
         setTaskError(errorText(result.requestError));
         setTaskActionMessage("");
@@ -701,6 +779,7 @@ export function App() {
       if (selectedTaskIdRef.current === cancellingTaskId) {
         await Promise.all([
           loadTaskFeedback(cancellingTaskId),
+          loadTaskEvidence(cancellingTaskId),
           cancelledTask && taskOwnsActiveWorktree(cancelledTask.state)
             ? loadTaskWorktree(cancellingTaskId)
             : Promise.resolve(clearSelectedTaskWorktree()),
@@ -777,7 +856,10 @@ export function App() {
 
     if (selectedTaskIdRef.current === reconcilingTaskId) {
       clearSelectedTaskWorktree();
-      await loadTaskFeedback(reconcilingTaskId);
+      await Promise.all([
+        loadTaskFeedback(reconcilingTaskId),
+        loadTaskEvidence(reconcilingTaskId),
+      ]);
     }
     setReconcileReason("");
     setReconcileConfirmed(false);
@@ -2041,6 +2123,46 @@ export function App() {
                     <p className="task-outcome-empty">
                       {taskCopy.noFeedback.zh}
                       <span>{taskCopy.noFeedback.en}</span>
+                    </p>
+                  )}
+                </section>
+
+                <section className="task-outcome-card task-evidence-card">
+                  <div className="task-outcome-heading">
+                    <span className="surface-eyebrow">
+                      <BilingualLabel copy={taskCopy.evidence} compact />
+                    </span>
+                    <h4>
+                      <BilingualLabel copy={taskCopy.evidenceTitle} />
+                    </h4>
+                  </div>
+                  <p className="task-evidence-description">
+                    {taskCopy.evidenceDescription.zh}
+                    <span>{taskCopy.evidenceDescription.en}</span>
+                  </p>
+                  {taskEvidenceError ? (
+                    <div className="task-outcome-error">{taskEvidenceError}</div>
+                  ) : taskEvidence ? (
+                    <div className="task-evidence-content">
+                      <div className="task-evidence-summary">
+                        <strong>{taskEvidenceExplanation(taskEvidence).zh}</strong>
+                        <span>{taskEvidenceExplanation(taskEvidence).en}</span>
+                      </div>
+                      <div className="task-evidence-meta">
+                        <code>{taskEvidence.kind}</code>
+                        <code>{taskEvidence.source}</code>
+                        <time>{taskEvidence.observed_at}</time>
+                      </div>
+                      {Object.keys(taskEvidence.value).length ? (
+                        <div className="task-evidence-json">
+                          <JsonBlock value={taskEvidence.value} />
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="task-outcome-empty">
+                      {taskCopy.noEvidenceDetails.zh}
+                      <span>{taskCopy.noEvidenceDetails.en}</span>
                     </p>
                   )}
                 </section>

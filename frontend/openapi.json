@@ -601,6 +601,62 @@
         "title": "TaskCreateRequest",
         "type": "object"
       },
+      "TaskEvidenceView": {
+        "properties": {
+          "classification": {
+            "title": "Classification",
+            "type": "string"
+          },
+          "incarnation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incarnation Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "observation_id": {
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "value": {
+            "additionalProperties": true,
+            "title": "Value",
+            "type": "object"
+          }
+        },
+        "required": [
+          "observation_id",
+          "classification",
+          "source",
+          "kind",
+          "subject_id",
+          "incarnation_id",
+          "value",
+          "observed_at"
+        ],
+        "title": "TaskEvidenceView",
+        "type": "object"
+      },
       "TaskFeedbackView": {
         "properties": {
           "created_at": {
@@ -2141,6 +2197,53 @@
           }
         },
         "summary": "Cancel Task"
+      }
+    },
+    "/tasks/{task_id}/evidence": {
+      "get": {
+        "operationId": "get_task_evidence_tasks__task_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TaskEvidenceView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Task Evidence Tasks  Task Id  Evidence Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Task Evidence"
       }
     },
     "/tasks/{task_id}/feedback": {

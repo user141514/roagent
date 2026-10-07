@@ -8,6 +8,19 @@ export type TaskRunObservationResult<T extends ObservableTask> = {
   requestError: unknown | null;
 };
 
+export function shouldSurfaceRunRequestError(
+  authoritativeState: string,
+  requestError: unknown | null,
+): boolean {
+  if (requestError === null || requestError === undefined) {
+    return false;
+  }
+
+  return !new Set(["failed", "succeeded", "cancelled", "cancelling"]).has(
+    authoritativeState,
+  );
+}
+
 export class TaskObservationTimeoutError extends Error {
   constructor(message = "timed out waiting for authoritative Task observation") {
     super(message);
