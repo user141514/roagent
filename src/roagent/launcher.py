@@ -120,7 +120,7 @@ def _port_reachable(host: str, port: int, timeout: float = 0.5) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):
             return True
-    except ConnectionRefusedError:
+    except (ConnectionRefusedError, TimeoutError):
         return False
     except OSError as error:
         if getattr(error, "winerror", None) == 10061 or error.errno in {61, 111}:
@@ -152,6 +152,8 @@ def probe_runtime(
 
     try:
         reachable = port_reachable(host, port)
+    except TimeoutError:
+        return RuntimeProbe(RuntimeProbeState.UNREACHABLE)
     except Exception as error:  # Fail closed when port ownership cannot be classified.
         return RuntimeProbe(RuntimeProbeState.OCCUPIED, f"port probe failed: {error}")
     if not reachable:

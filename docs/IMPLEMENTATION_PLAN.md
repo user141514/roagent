@@ -925,7 +925,7 @@ Acceptance:
 - repeated shortcut clicks do not create duplicate local service processes,
 - Electron remains out of scope.
 
-### Task 17.4 — Live Windows launcher acceptance
+### Task 17.4 — Live Windows launcher acceptance ✅
 
 Run the real launcher and shortcut on pc2.
 

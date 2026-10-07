@@ -40,6 +40,16 @@ def _built_ui(tmp_path):
     return ui_dir
 
 
+def test_probe_runtime_treats_loopback_timeout_as_unreachable():
+    result = probe_runtime(
+        "http://127.0.0.1:8000",
+        port_reachable=lambda _host, _port: (_ for _ in ()).throw(TimeoutError("timed out")),
+        fetch_health=lambda _url: (_ for _ in ()).throw(AssertionError("must not fetch health")),
+    )
+
+    assert result.state is RuntimeProbeState.UNREACHABLE
+
+
 def test_probe_runtime_reports_unreachable_without_fetching_health():
     fetched = False
 
