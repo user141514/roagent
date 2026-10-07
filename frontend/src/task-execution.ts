@@ -68,12 +68,16 @@ export function createTaskSnapshotCoordinator<T extends ObservableTask>() {
       taskId: string,
       fetchTask: () => Promise<T>,
       commitTask: (task: T) => void,
+      shouldCommit: () => boolean = () => true,
     ): Promise<{ task: T; committed: boolean }> {
       const ticket = nextTicket();
       latestTicketByTask.set(taskId, ticket);
       const task = await fetchTask();
 
-      if (latestTicketByTask.get(taskId) !== ticket) {
+      if (
+        latestTicketByTask.get(taskId) !== ticket ||
+        !shouldCommit()
+      ) {
         return { task, committed: false };
       }
 
@@ -195,6 +199,61 @@ async function boundedFetch<T>(
     throw outcome.error;
   }
   throw new TaskObservationTimeoutError();
+}
+
+export type TaskProjectionMonitorOptions<T extends ObservableTask> = {
+  fetchTask: () => Promise<T>;
+  onSnapshot: (task: T) => void;
+  onTerminal: (task: T) => Promise<void> | void;
+  onObservationError?: (error: Error) => void;
+  shouldContinue: () => boolean;
+  wait?: (milliseconds: number) => Promise<void>;
+  pollIntervalMs?: number;
+  observationTimeoutMs?: number;
+};
+
+export function isTerminalTaskState(state: string): boolean {
+  return state === "succeeded" || state === "failed" || state === "cancelled";
+}
+
+export async function monitorTaskProjection<T extends ObservableTask>(
+  options: TaskProjectionMonitorOptions<T>,
+): Promise<void> {
+  const wait = options.wait ?? defaultWait;
+  const pollIntervalMs = options.pollIntervalMs ?? 1000;
+  const observationTimeoutMs = options.observationTimeoutMs ?? 1500;
+
+  while (options.shouldContinue()) {
+    let snapshot: T;
+    try {
+      snapshot = await boundedFetch(options.fetchTask, observationTimeoutMs);
+    } catch (error) {
+      if (!options.shouldContinue()) {
+        return;
+      }
+      const normalized =
+        error instanceof Error ? error : new Error(String(error));
+      options.onObservationError?.(normalized);
+      await wait(pollIntervalMs);
+      continue;
+    }
+
+    if (!options.shouldContinue()) {
+      return;
+    }
+
+    options.onSnapshot(snapshot);
+
+    if (isTerminalTaskState(snapshot.state)) {
+      await options.onTerminal(snapshot);
+      return;
+    }
+
+    if (!options.shouldContinue()) {
+      return;
+    }
+    await wait(pollIntervalMs);
+  }
 }
 
 export async function observeTaskRun<T extends ObservableTask>(

@@ -13,6 +13,8 @@ import {
   createSelectedTaskDetailGate,
   createTaskOperationLock,
   createTaskSnapshotCoordinator,
+  isTerminalTaskState,
+  monitorTaskProjection,
   observeTaskRun,
   shouldSurfaceRunRequestError,
 } from "./task-execution";
@@ -234,6 +236,61 @@ export function App() {
   useEffect(() => {
     void refreshInventories();
   }, [client]);
+
+  const selectedTaskHasLocalOperation =
+    task !== null &&
+    (runRequestTaskIds.includes(task.task_id) ||
+      cancelRequestTaskIds.includes(task.task_id));
+
+  useEffect(() => {
+    if (
+      activeView !== "tasks" ||
+      task === null ||
+      isTerminalTaskState(task.state) ||
+      selectedTaskHasLocalOperation
+    ) {
+      return;
+    }
+
+    const monitoredTaskId = task.task_id;
+    let monitoring = true;
+
+    void monitorTaskProjection<TaskView>({
+      fetchTask: () =>
+        observeAuthoritativeTaskSnapshot(
+          monitoredTaskId,
+          (snapshot) => {
+            if (isTerminalTaskState(snapshot.state)) {
+              clearSelectedTaskWorktree();
+              void Promise.all([
+                loadTaskFeedback(monitoredTaskId),
+                loadTaskEvidence(monitoredTaskId),
+              ]);
+            } else {
+              void loadTaskFeedback(monitoredTaskId);
+            }
+          },
+          () =>
+            monitoring && selectedTaskIdRef.current === monitoredTaskId,
+        ),
+      onSnapshot: () => {},
+      onTerminal: () => {},
+      onObservationError: () => {},
+      shouldContinue: () =>
+        monitoring && selectedTaskIdRef.current === monitoredTaskId,
+      pollIntervalMs: 1500,
+      observationTimeoutMs: 1500,
+    });
+
+    return () => {
+      monitoring = false;
+    };
+  }, [
+    activeView,
+    task?.task_id,
+    task?.state,
+    selectedTaskHasLocalOperation,
+  ]);
 
   async function refreshInventories() {
     setInventoryError("");
@@ -463,12 +520,20 @@ export function App() {
     );
   }
 
-  async function observeAuthoritativeTaskSnapshot(id: string): Promise<TaskView> {
+  async function observeAuthoritativeTaskSnapshot(
+    id: string,
+    onCommitted?: (task: TaskView) => void,
+    shouldCommit?: () => boolean,
+  ): Promise<TaskView> {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const result = await taskSnapshotCoordinator.observe(
         id,
         () => fetchTaskSnapshot(id),
-        commitTaskSnapshot,
+        (snapshot) => {
+          commitTaskSnapshot(snapshot);
+          onCommitted?.(snapshot);
+        },
+        shouldCommit,
       );
       if (result.committed) {
         return result.task;

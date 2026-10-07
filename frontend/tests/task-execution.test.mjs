@@ -6,6 +6,7 @@ import {
   createSelectedTaskDetailGate,
   createTaskOperationLock,
   createTaskSnapshotCoordinator,
+  monitorTaskProjection,
   observeTaskRun,
   shouldSurfaceRunRequestError,
 } from "../src/task-execution.ts";
@@ -107,6 +108,111 @@ test("evidence response is rejected after selected Task changes", () => {
 
   const taskBTicket = evidenceGate.begin("task_b");
   assert.equal(evidenceGate.canCommit(taskBTicket, "task_b"), true);
+});
+
+test("selected Task monitor converges external lifecycle to terminal state", async () => {
+  const snapshots = [
+    { task_id: "task_one", state: "pending" },
+    { task_id: "task_one", state: "running" },
+    { task_id: "task_one", state: "succeeded" },
+  ];
+  const commits = [];
+  const terminal = [];
+
+  await monitorTaskProjection({
+    fetchTask: async () => snapshots.shift(),
+    onSnapshot: (task) => commits.push(task.state),
+    onTerminal: async (task) => terminal.push(task.state),
+    shouldContinue: () => true,
+    wait: async () => {},
+    pollIntervalMs: 0,
+    observationTimeoutMs: 50,
+  });
+
+  assert.deepEqual(commits, ["pending", "running", "succeeded"]);
+  assert.deepEqual(terminal, ["succeeded"]);
+});
+
+test("selected Task monitor retries after transient observation failure", async () => {
+  let calls = 0;
+  const commits = [];
+  const errors = [];
+
+  await monitorTaskProjection({
+    fetchTask: async () => {
+      calls += 1;
+      if (calls === 1) {
+        throw new Error("temporary read failure");
+      }
+      return { task_id: "task_one", state: "cancelled" };
+    },
+    onSnapshot: (task) => commits.push(task.state),
+    onTerminal: async () => {},
+    onObservationError: (error) => errors.push(error.message),
+    shouldContinue: () => true,
+    wait: async () => {},
+    pollIntervalMs: 0,
+    observationTimeoutMs: 50,
+  });
+
+  assert.equal(calls, 2);
+  assert.deepEqual(commits, ["cancelled"]);
+  assert.deepEqual(errors, ["temporary read failure"]);
+});
+
+test("selected Task monitor stops without committing after selection changes", async () => {
+  const response = deferred();
+  const commits = [];
+  let current = true;
+
+  const attempt = monitorTaskProjection({
+    fetchTask: async () => await response.promise,
+    onSnapshot: (task) => commits.push(task.state),
+    onTerminal: async () => {},
+    shouldContinue: () => current,
+    wait: async () => {},
+    pollIntervalMs: 0,
+    observationTimeoutMs: 1000,
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  current = false;
+  response.resolve({ task_id: "task_one", state: "running" });
+  await attempt;
+
+  assert.deepEqual(commits, []);
+});
+
+test("selected Task monitor fences the coordinator commit after effect cleanup", async () => {
+  const coordinator = createTaskSnapshotCoordinator();
+  const response = deferred();
+  const commits = [];
+  let current = true;
+
+  const attempt = monitorTaskProjection({
+    fetchTask: async () => {
+      const observed = await coordinator.observe(
+        "task_one",
+        async () => await response.promise,
+        (task) => commits.push(task.state),
+        () => current,
+      );
+      return observed.task;
+    },
+    onSnapshot: () => {},
+    onTerminal: async () => {},
+    shouldContinue: () => current,
+    wait: async () => {},
+    pollIntervalMs: 0,
+    observationTimeoutMs: 1000,
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  current = false;
+  response.resolve({ task_id: "task_one", state: "running" });
+  await attempt;
+
+  assert.deepEqual(commits, []);
 });
 
 test("RUNNING becomes observable before the long run request settles", async () => {

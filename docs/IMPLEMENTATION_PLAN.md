@@ -1219,3 +1219,57 @@ masking of UNKNOWN states, and generated-client drift.
 Checkpoint S is accepted after Task-evidence projection/API/CLI/generated-client
 coverage, 18 frontend tests, 205 green Python tests, full static gates, failed-Task
 browser/restart evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 23 — Session-independent selected Task convergence
+
+Authority: `docs/MISSION_CONTROL_TASK_CONVERGENCE_V1_SPEC.md`.
+
+This slice keeps a selected non-terminal Task converged with Runtime Core even
+when the current browser page did not originate the execution mutation.
+
+### Task 23.1 — Bounded selected Task monitor ✅
+
+Add a presentation-only monitor for the selected PENDING/RUNNING/CANCELLING Task.
+
+Acceptance:
+- authoritative snapshots use the existing Task generation coordinator,
+- transient observation errors do not mutate lifecycle and are retried,
+- each read is timeout bounded,
+- terminal state stops the monitor,
+- selection/effect cleanup prevents delayed commits,
+- no execution is started or retried by the monitor.
+
+### Task 23.2 — Local-operation separation ✅
+
+Do not run the generic selected Task monitor while the current page owns an
+in-flight Run or Cancel request.
+
+Acceptance:
+- Phase 19 request-aware Run/Cancel observation remains unchanged,
+- a freshly opened page with no local mutation can observe an already-running
+  Task,
+- no second lifecycle authority or durable browser owner is introduced.
+
+### Task 23.3 — Cross-client real-browser acceptance ✅
+
+Use a disposable slow/cancelable Runtime and control execution only from an
+external HTTP client.
+
+Acceptance:
+- selected browser Task starts PENDING,
+- external Run causes the untouched page to converge to RUNNING,
+- closing that page and opening a fresh page reconstructs RUNNING,
+- external Cancel causes the fresh page to converge to CANCELLED,
+- terminal `adapter.cancelled` evidence is displayed,
+- active worktree binding disappears.
+
+### Checkpoint T — selected Task convergence audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking hidden lifecycle ownership,
+duplicate local observers, stale response commits, selection leaks, polling
+hangs, runaway/global polling, terminal-detail races, and WebSocket/SSE scope
+creep.
+
+Checkpoint T is accepted after 22 frontend monitor/concurrency tests, 205 green
+Python tests, full static gates, cross-client fresh-page Run/Cancel evidence, and
+independent read-only OMP review: **PASS / ON_PLAN**.
