@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { shellCopy, type BilingualCopy } from "../ui-copy";
+import { runtimeHealthState } from "../runtime-health";
 import { BilingualLabel } from "./bilingual-label";
 
 export type WorkspaceKey =
@@ -123,13 +124,6 @@ function Icon({ name }: { name: IconName }) {
   );
 }
 
-function runtimeReady(value: unknown): boolean | null {
-  if (!value || typeof value !== "object" || !("ready" in value)) {
-    return null;
-  }
-  return (value as { ready?: unknown }).ready === true;
-}
-
 export function MissionShell({
   activeView,
   onViewChange,
@@ -143,7 +137,7 @@ export function MissionShell({
   inspector: ReactNode;
   children: ReactNode;
 }) {
-  const ready = runtimeReady(health);
+  const healthState = runtimeHealthState(health);
   const title = shellCopy.nav[activeView];
 
   return (
@@ -186,7 +180,7 @@ export function MissionShell({
         </nav>
 
         <div className="mission-sidebar-footer">
-          <span className={ready === true ? "runtime-dot ready" : ready === false ? "runtime-dot down" : "runtime-dot"} />
+          <span className={healthState === "ready" ? "runtime-dot ready" : healthState === "unavailable" ? "runtime-dot down" : "runtime-dot"} />
           <div>
             <strong>
               <BilingualLabel copy={shellCopy.localRuntime} />
@@ -195,9 +189,9 @@ export function MissionShell({
               <BilingualLabel
                 compact
                 copy={
-                  ready === true
+                  healthState === "ready"
                     ? shellCopy.ready
-                    : ready === false
+                    : healthState === "unavailable"
                       ? shellCopy.unavailable
                       : shellCopy.connecting
                 }
@@ -217,14 +211,14 @@ export function MissionShell({
               <BilingualLabel copy={title.label} />
             </h1>
           </div>
-          <div className={ready === true ? "runtime-chip ready" : ready === false ? "runtime-chip down" : "runtime-chip"}>
+          <div className={healthState === "ready" ? "runtime-chip ready" : healthState === "unavailable" ? "runtime-chip down" : "runtime-chip"}>
             <span />
             <BilingualLabel
               compact
               copy={
-                ready === true
+                healthState === "ready"
                   ? shellCopy.runtimeReady
-                  : ready === false
+                  : healthState === "unavailable"
                     ? shellCopy.runtimeUnavailable
                     : shellCopy.checkingRuntime
               }

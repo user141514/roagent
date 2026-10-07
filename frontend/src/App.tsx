@@ -8,6 +8,7 @@ import {
 } from "./agent-recovery";
 import { BilingualLabel } from "./components/bilingual-label";
 import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
+import { monitorRuntimeHealth, runtimeHealthState } from "./runtime-health";
 import { createRuntimeClient } from "./runtime-client/client";
 import {
   createSelectedTaskDetailGate,
@@ -227,10 +228,34 @@ export function App() {
   const [deliveryError, setDeliveryError] = useState("");
 
   useEffect(() => {
-    void (async () => {
-      const { data, error } = await client.GET("/health");
-      setHealth(error ?? data ?? { status: "unavailable" });
-    })();
+    let monitoring = true;
+
+    void monitorRuntimeHealth({
+      fetchHealth: async (signal) => {
+        const { data, error } = await client.GET("/health", { signal });
+        if (error) {
+          throw new Error(errorText(error));
+        }
+        if (!data || data.ready !== true) {
+          throw new Error("Runtime health endpoint is not ready");
+        }
+        return data;
+      },
+      onReady: setHealth,
+      onUnavailable: (error) =>
+        setHealth({
+          ready: false,
+          status: "unavailable",
+          message: error.message,
+        }),
+      shouldContinue: () => monitoring,
+      pollIntervalMs: 2500,
+      requestTimeoutMs: 1500,
+    });
+
+    return () => {
+      monitoring = false;
+    };
   }, [client]);
 
   useEffect(() => {
@@ -1242,11 +1267,8 @@ export function App() {
     await refreshPending(agentId);
   }
 
-  const healthReady =
-    !!health &&
-    typeof health === "object" &&
-    "ready" in health &&
-    (health as { ready?: unknown }).ready === true;
+  const currentHealthState = runtimeHealthState(health);
+  const healthReady = currentHealthState === "ready";
 
   const activeAgents = agents.filter((item) => item.state === "active");
   const agentRecoveryPlan = planAgentRecovery(agents);
@@ -1449,10 +1471,10 @@ export function App() {
                     <BilingualLabel copy={overviewCopy.localDaemon} />
                   </h3>
                 </div>
-                <span className={healthReady ? "status-pill success" : "status-pill neutral"}>
+                <span className={healthReady ? "status-pill success" : currentHealthState === "unavailable" ? "status-pill unavailable" : "status-pill neutral"}>
                   <BilingualLabel
                     compact
-                    copy={healthReady ? shellCopy.ready : shellCopy.checkingRuntime}
+                    copy={healthReady ? shellCopy.ready : currentHealthState === "unavailable" ? shellCopy.unavailable : shellCopy.checkingRuntime}
                   />
                 </span>
               </div>

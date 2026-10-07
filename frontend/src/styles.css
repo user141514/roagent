@@ -1758,7 +1758,8 @@ code {
   color: #8a5410;
 }
 
-.status-pill.state-failed {
+.status-pill.state-failed,
+.status-pill.unavailable {
   border-color: #efc9c5;
   background: var(--danger-soft);
   color: #8f241c;

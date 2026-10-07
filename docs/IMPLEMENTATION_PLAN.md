@@ -1273,3 +1273,52 @@ creep.
 Checkpoint T is accepted after 22 frontend monitor/concurrency tests, 205 green
 Python tests, full static gates, cross-client fresh-page Run/Cancel evidence, and
 independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 24 — Runtime health convergence
+
+Authority: `docs/MISSION_CONTROL_RUNTIME_HEALTH_V1_SPEC.md`.
+
+This slice prevents stale browser health presentation after the Runtime daemon
+stops or restarts. It is browser-only transport observation and does not become
+product lifecycle authority.
+
+### Task 24.1 — Bounded browser health monitor ✅
+
+Replace one-shot startup health with a page-lifetime low-frequency monitor.
+
+Acceptance:
+- health reads repeat in-browser only,
+- each request has a timeout and abort signal,
+- failure projects Unavailable rather than stale Ready,
+- recovery projects Ready without reload,
+- cleanup prevents delayed commits.
+
+### Task 24.2 — Unified health presentation ✅
+
+Use one tri-state classifier for sidebar, topbar and Overview.
+
+Acceptance:
+- ready / unavailable / checking semantics are identical across all surfaces,
+- explicit `ready:false` is Unavailable, not Checking,
+- no presentation state mutates Runtime Core lifecycle.
+
+### Task 24.3 — Real browser stop/restart acceptance ✅
+
+Use a disposable Runtime on one local port and keep one browser page alive while
+the exact Runtime listener is stopped and restarted.
+
+Acceptance:
+- live Runtime -> all health surfaces Ready,
+- stopped Runtime -> all health surfaces Unavailable without page reload,
+- restarted same origin -> all health surfaces Ready without page reload,
+- no extra polling process or visible terminal is created.
+
+### Checkpoint U — browser health ownership audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking stale health commits, hung
+requests, contradictory status surfaces, health/lifecycle inversion, hidden
+Runtime restart ownership, extra process spawning, and WebSocket/SSE scope creep.
+
+Checkpoint U is accepted after 26 frontend health/concurrency tests, 205 green
+Python tests, full static gates, in-session browser Ready→Unavailable→Ready
+evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
