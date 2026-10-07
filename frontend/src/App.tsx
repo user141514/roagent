@@ -1,5 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import {
+  AgentRecoverySelectionError,
+  createAgentInventoryRefreshCoordinator,
+  executeAgentRecovery,
+  planAgentRecovery,
+} from "./agent-recovery";
 import { BilingualLabel } from "./components/bilingual-label";
 import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
 import { createRuntimeClient } from "./runtime-client/client";
@@ -57,9 +63,14 @@ function taskOwnsActiveWorktree(state: string): boolean {
 
 export function App() {
   const client = useMemo(() => createRuntimeClient(window.location.origin), []);
+  const refreshAgentInventory = useMemo(
+    () => createAgentInventoryRefreshCoordinator<AgentView>(),
+    [],
+  );
   const [health, setHealth] = useState<unknown>({ status: "loading" });
   const [activeView, setActiveView] = useState<WorkspaceKey>("overview");
   const [agents, setAgents] = useState<AgentView[]>([]);
+  const [agentInventoryFresh, setAgentInventoryFresh] = useState(false);
   const [goals, setGoals] = useState<GoalView[]>([]);
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactView[]>([]);
@@ -88,7 +99,9 @@ export function App() {
   const [provisionTitle, setProvisionTitle] = useState("");
   const [provisionWorktree, setProvisionWorktree] = useState("");
   const [provisionAgentId, setProvisionAgentId] = useState("");
+  const [recoveryAgentId, setRecoveryAgentId] = useState("");
   const [isProvisioning, setIsProvisioning] = useState(false);
+  const [isRecoveringAgent, setIsRecoveringAgent] = useState(false);
 
   const [artifactTaskId, setArtifactTaskId] = useState("");
   const [artifactName, setArtifactName] = useState("report.md");
@@ -149,9 +162,12 @@ export function App() {
 
   async function refreshInventories() {
     setInventoryError("");
-    const [agentsResponse, goalsResponse, tasksResponse, artifactsResponse, topicsResponse] =
+    const [agentsError, goalsResponse, tasksResponse, artifactsResponse, topicsResponse] =
       await Promise.all([
-        client.GET("/agents"),
+        refreshAgents().then(
+          () => null,
+          (error: unknown) => error,
+        ),
         client.GET("/goals"),
         client.GET("/tasks"),
         client.GET("/artifacts"),
@@ -159,7 +175,7 @@ export function App() {
       ]);
 
     const error =
-      agentsResponse.error ??
+      agentsError ??
       goalsResponse.error ??
       tasksResponse.error ??
       artifactsResponse.error ??
@@ -170,11 +186,24 @@ export function App() {
       return;
     }
 
-    setAgents(agentsResponse.data ?? []);
     setGoals(goalsResponse.data ?? []);
     setTasks(tasksResponse.data ?? []);
     setArtifacts(artifactsResponse.data ?? []);
     setTopics(topicsResponse.data ?? []);
+  }
+
+  async function refreshAgents() {
+    await refreshAgentInventory(
+      async () => {
+        const { data, error } = await client.GET("/agents");
+        if (error) {
+          throw new Error(errorText(error));
+        }
+        return data ?? [];
+      },
+      setAgents,
+      setAgentInventoryFresh,
+    );
   }
 
   function agentName(agentId: string) {
@@ -335,6 +364,76 @@ export function App() {
     setProvisionTitle("");
     await refreshInventories();
     await loadTask(createdTaskId);
+  }
+
+  async function recoverRunnableAgent() {
+    setTaskError("");
+    setTaskActionMessage("");
+    setIsRecoveringAgent(true);
+
+    try {
+      const recoveredAgentId = await executeAgentRecovery(
+        planAgentRecovery(agents),
+        recoveryAgentId,
+        {
+          createAgent: async () => {
+            const { data, error } = await client.POST("/agents", {
+              body: { name: "Local Runtime Agent" },
+            });
+            if (error) {
+              throw new Error(errorText(error));
+            }
+
+            const createdAgentId = data?.result.agent_id;
+            if (typeof createdAgentId !== "string") {
+              throw new Error(
+                bilingualText(taskCopy.agentRecoveryMissingAgentId),
+              );
+            }
+            return createdAgentId;
+          },
+          configureAgent: async (agentId) => {
+            const { error } = await client.POST("/agents/{agent_id}/configure", {
+              params: { path: { agent_id: agentId } },
+              body: {},
+            });
+            if (error) {
+              throw new Error(errorText(error));
+            }
+          },
+          activateAgent: async (agentId) => {
+            const { error } = await client.POST("/agents/{agent_id}/activate", {
+              params: { path: { agent_id: agentId } },
+              body: {},
+            });
+            if (error) {
+              throw new Error(errorText(error));
+            }
+          },
+          refreshAgents,
+        },
+      );
+
+      if (recoveredAgentId) {
+        setProvisionAgentId(recoveredAgentId);
+        setRecoveryAgentId("");
+        setTaskActionMessage(
+          taskCopy.agentRecoveryCompleted.zh +
+            " · " +
+            taskCopy.agentRecoveryCompleted.en,
+        );
+      }
+    } catch (error) {
+      setTaskError(
+        error instanceof AgentRecoverySelectionError
+          ? bilingualText(taskCopy.agentRecoverySelectionRequired)
+          : error instanceof Error
+            ? error.message
+            : errorText(error),
+      );
+    } finally {
+      setIsRecoveringAgent(false);
+    }
   }
 
   async function abandonTask() {
@@ -802,12 +901,22 @@ export function App() {
     (health as { ready?: unknown }).ready === true;
 
   const activeAgents = agents.filter((item) => item.state === "active");
+  const agentRecoveryPlan = planAgentRecovery(agents);
+  const recoveryCandidates =
+    agentRecoveryPlan.kind === "existing" ? agentRecoveryPlan.candidates : [];
+  const recoveryNeedsSelection = recoveryCandidates.length > 1;
+  const recoveryReady =
+    agentInventoryFresh &&
+    (agentRecoveryPlan.kind === "bootstrap" ||
+      (agentRecoveryPlan.kind === "existing" &&
+        (recoveryCandidates.length === 1 || !!recoveryAgentId.trim())));
   const provisionNeedsAgentSelection = activeAgents.length > 1;
   const provisionBlockedNoActive = agents.length > 0 && activeAgents.length === 0;
   const provisionReady =
     !!provisionGoalId.trim() &&
     !!provisionTitle.trim() &&
     !!provisionWorktree.trim() &&
+    agentInventoryFresh &&
     !provisionBlockedNoActive &&
     (!provisionNeedsAgentSelection || !!provisionAgentId.trim()) &&
     !isProvisioning;
@@ -1393,9 +1502,74 @@ export function App() {
                 ) : null}
 
                 {provisionBlockedNoActive ? (
-                  <div className="provision-warning">
-                    {taskCopy.noActiveAgent.zh}
-                    <span>{taskCopy.noActiveAgent.en}</span>
+                  <div className="provision-warning agent-recovery-card">
+                    <strong>
+                      <BilingualLabel copy={taskCopy.agentRecoveryTitle} />
+                    </strong>
+                    <span>
+                      {agentRecoveryPlan.kind === "bootstrap"
+                        ? taskCopy.agentRecoveryBootstrap.zh +
+                          " · " +
+                          taskCopy.agentRecoveryBootstrap.en
+                        : taskCopy.agentRecoveryExisting.zh +
+                          " · " +
+                          taskCopy.agentRecoveryExisting.en}
+                    </span>
+
+                    {agentRecoveryPlan.kind === "existing" ? (
+                      recoveryNeedsSelection ? (
+                        <label>
+                          <span>
+                            <BilingualLabel
+                              copy={taskCopy.agentRecoverySelect}
+                              compact
+                            />
+                          </span>
+                          <select
+                            aria-label={bilingualAria(taskCopy.agentRecoverySelect)}
+                            value={recoveryAgentId}
+                            onChange={(event) =>
+                              setRecoveryAgentId(event.target.value)
+                            }
+                          >
+                            <option value="">
+                              {taskCopy.agentRecoverySelectPlaceholder.zh} /{" "}
+                              {taskCopy.agentRecoverySelectPlaceholder.en}
+                            </option>
+                            {recoveryCandidates.map((candidate) => (
+                              <option
+                                key={candidate.agentId}
+                                value={candidate.agentId}
+                              >
+                                {agentName(candidate.agentId)} · {candidate.state}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : recoveryCandidates[0] ? (
+                        <code>
+                          {agentName(recoveryCandidates[0].agentId)} ·{" "}
+                          {recoveryCandidates[0].state}
+                        </code>
+                      ) : null
+                    ) : null}
+
+                    <button
+                      className="agent-recovery-action"
+                      type="button"
+                      disabled={!recoveryReady || isRecoveringAgent}
+                      onClick={() => void recoverRunnableAgent()}
+                    >
+                      <BilingualLabel
+                        copy={
+                          isRecoveringAgent
+                            ? taskCopy.agentRecovering
+                            : agentRecoveryPlan.kind === "bootstrap"
+                              ? taskCopy.agentRecoveryCreate
+                              : taskCopy.agentRecoveryRestore
+                        }
+                      />
+                    </button>
                   </div>
                 ) : null}
 

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "generate": "cd .. && uv run python scripts/generate_runtime_client.py",
+    "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",

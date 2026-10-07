@@ -15,6 +15,9 @@ node_modules/
 .env.*
 !.env.example
 
+# Local RoAgent Runtime state is durable product data, not repository source.
+/.roagent/
+
 # Large upstream study repositories are local references, not product source.
 references/frontend/*/
 

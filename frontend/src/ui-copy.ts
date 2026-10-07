@@ -78,8 +78,52 @@ export const taskCopy = {
     en: "Runtime-owned",
   },
   noActiveAgent: {
-    zh: "当前已有 Agent，但没有活动 Agent。请先恢复运行时 Agent 状态。",
-    en: "Agents exist, but none are active. Restore Runtime Agent state first.",
+    zh: "当前已有 Agent，但没有活动 Agent。",
+    en: "Agents exist, but none are active.",
+  },
+  agentRecoveryTitle: {
+    zh: "恢复可运行 Agent",
+    en: "Restore runnable Agent",
+  },
+  agentRecoveryExisting: {
+    zh: "显式恢复一个已有 Agent；Runtime Core 仍负责接受每个生命周期 transition。",
+    en: "Explicitly restore an existing Agent; Runtime Core still accepts every lifecycle transition.",
+  },
+  agentRecoveryBootstrap: {
+    zh: "现有 Agent 都已结束。显式建立一个新的本地 Agent 以恢复任务执行。",
+    en: "All existing Agents are finalized. Explicitly bootstrap a new local Agent to resume work.",
+  },
+  agentRecoverySelect: {
+    zh: "选择要恢复的 Agent",
+    en: "Select Agent to restore",
+  },
+  agentRecoverySelectPlaceholder: {
+    zh: "选择 Agent…",
+    en: "Select an Agent…",
+  },
+  agentRecoveryRestore: {
+    zh: "恢复 Agent",
+    en: "Restore Agent",
+  },
+  agentRecoveryCreate: {
+    zh: "建立新的本地 Agent",
+    en: "Create local Agent",
+  },
+  agentRecovering: {
+    zh: "正在恢复",
+    en: "Restoring",
+  },
+  agentRecoveryCompleted: {
+    zh: "Agent 已恢复为活动状态",
+    en: "Agent restored to ACTIVE",
+  },
+  agentRecoverySelectionRequired: {
+    zh: "请选择一个要恢复的 Agent。",
+    en: "Select an Agent to restore.",
+  },
+  agentRecoveryMissingAgentId: {
+    zh: "运行时创建了 Agent，但响应中缺少 Agent ID。",
+    en: "Runtime created an Agent but returned no Agent id.",
   },
   agentAmbiguous: {
     zh: "检测到多个活动 Agent",

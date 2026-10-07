@@ -1256,6 +1256,38 @@ code {
   font-size: 9px;
 }
 
+.agent-recovery-card {
+  gap: 8px;
+}
+
+.agent-recovery-card > strong {
+  color: #66410d;
+  font-size: 11px;
+}
+
+.agent-recovery-card label {
+  display: grid;
+  gap: 5px;
+}
+
+.agent-recovery-card code {
+  overflow-wrap: anywhere;
+  color: #66410d;
+  font-size: 9px;
+}
+
+.agent-recovery-action {
+  justify-self: start;
+  border-color: #d7a85b;
+  background: #fffdf8;
+  color: #70460b;
+}
+
+.agent-recovery-action:hover {
+  border-color: #bb8532;
+  background: #fff7e8;
+}
+
 .provision-primary-action {
   display: inline-flex;
   align-items: center;

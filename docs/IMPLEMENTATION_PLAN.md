@@ -946,3 +946,55 @@ console-window regressions, shortcut reproducibility, and Electron scope drift.
 
 Checkpoint N is accepted after green static/full-suite gates, live Windows evidence,
 and an independent read-only OMP review: **PASS / ON_PLAN**, no blockers.
+
+## Phase 18 — Mission Control operability hardening
+
+Authority: `docs/MISSION_CONTROL_OPERABILITY_V1_SPEC.md`.
+
+This slice removes operator dead ends without adding a new lifecycle owner or
+turning Mission Control into an Agent administration console.
+
+### Task 18.1 — Runnable Agent recovery ✅
+
+Expose an explicit recovery control only when Task provisioning is blocked by an
+existing Agent inventory with no ACTIVE Agent.
+
+Acceptance:
+- zero-Agent first use keeps the existing Runtime bootstrap path,
+- CREATED uses configure then activate,
+- CONFIGURED uses activate only,
+- multiple recoverable Agents require explicit selection,
+- finalized-only inventory requires explicit local-Agent bootstrap,
+- every attempt rereads authoritative Agent inventory,
+- no Agent state is accepted or cached by the UI as truth.
+
+### Task 18.2 — Local Runtime state hygiene ✅
+
+Ignore `.roagent/` so Runtime SQLite/WAL/SHM files do not create false Git source
+dirtiness.
+
+Acceptance:
+- no tracked file currently lives under `.roagent/`,
+- WAL/SHM files are ignored,
+- Runtime database behavior is unchanged.
+
+### Task 18.3 — Real browser recovery acceptance ✅
+
+Run a disposable schema-v3 Runtime containing exactly one CREATED Agent and one
+Goal, then exercise the built Mission Control through a real Edge/CDP tab.
+
+Acceptance:
+- recovery card is visible and enabled,
+- UI click is the only operator action,
+- Runtime events record `agent.configured` then `agent.activated`,
+- authoritative Agent state becomes ACTIVE,
+- recovery card disappears after inventory refresh.
+
+### Checkpoint O — operability ownership audit ✅ PASS / ON_PLAN
+
+Run an independent read-only OMP audit attacking silent lifecycle mutation,
+partial-failure retry behavior, arbitrary Agent selection, second-truth UI state,
+Git-ignore overreach, unrelated backend/API changes, and Electron scope drift.
+
+Checkpoint O is accepted after 8 recovery-policy/concurrency tests, full green gates,
+real browser recovery evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
