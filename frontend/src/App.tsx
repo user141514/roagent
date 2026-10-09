@@ -2417,7 +2417,7 @@ export function App() {
                     <BilingualLabel copy={taskCopy.run} />
                   </button>
                   <button
-                    className="button-secondary"
+                    className="button-secondary button-caution"
                     type="button"
                     disabled={runRequestTaskIds.includes(task.task_id)}
                     onClick={() => void abandonTask()}
@@ -2428,7 +2428,7 @@ export function App() {
               ) : task.state === "running" ? (
                 <div className="task-action-row">
                   <button
-                    className="button-secondary"
+                    className="button-secondary button-caution"
                     type="button"
                     disabled={cancelRequestTaskIds.includes(task.task_id)}
                     onClick={() => void cancelTask()}

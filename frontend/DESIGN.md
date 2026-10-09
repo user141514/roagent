@@ -107,34 +107,36 @@ Default beginner-facing presentation:
 
 ## Visual direction
 
-Use a modern, art-directed operational-console aesthetic rather than either a
-plain engineering admin page or a generic gradient AI dashboard.
+**Azure Constructivism / 蔚蓝构成主义** is the active direction for Mission
+Control: a modern operational console expressed through architectural geometry
+rather than an imitation Soviet poster or a generic AI gradient dashboard.
 
-The interface should feel intentionally composed:
+- **Palette:** brilliant azure `#146DE8`, structural cobalt `#0757BF`,
+  ink navy `#102E57`, ice blue `#EAF4FF`, and pure white `#FFFFFF`.
+  Off-white technical surfaces and fine blue blueprint lines give space depth.
+- **Composition:** asymmetric poster-like Overview; precise aligned grids and
+  legible list/detail workspaces; large type contrasted with small index numbers
+  and annotation rules; circles, arcs, perpendicular rules and selective slanted
+  planes are meaningful compositional elements.
+- **Hierarchy:** azure/white masthead and navigation, white task surfaces, ice
+  diagnostic Inspector. Use deliberate 1–2px structural borders, not layers of
+  generic glass or glow. Prefer 6–12px radii over uniformly pill-shaped cards.
+- **Typography:** Chinese-first bold display type with planned line breaks,
+  English as quiet bilingual technical captions, monospace for IDs/numbers.
+  Ordinary controls remain compact and readable; no text clipped for artwork.
+- **Interaction:** clear blue selection/focus, restrained hover motion,
+  minimum 44px primary touch targets at narrow widths, reduced-motion support.
+  True success stays green, cancelling remains amber, failure red, and terminal
+  `cancelled` uses a separate neutral treatment rather than success green.
+  Consequential Cancel/Abandon controls use amber caution styling without
+  changing their Runtime commands.
+- **Geometric discipline:** decorative shapes and diagonals must never obscure
+  text or overlap controls. Keep contrast high and the active task / error /
+  cancellation affordances unmistakable.
 
-- neutral graphite/stone base with richer tonal depth instead of flat gray;
-- white/near-white workspace surfaces with selective translucent or layered
-  materials where hierarchy benefits;
-- deliberate asymmetry and editorial composition in Overview/empty states,
-  while operational list/detail surfaces remain precise;
-- subtle 1px borders plus selective depth, glow or soft shadow only where they
-  establish hierarchy;
-- 8–14px radii with controlled variation rather than identical card treatment;
-- compact 12–14px operational typography paired with stronger display
-  typography for key workspace statements;
-- system sans for UI and system monospace for ids/data;
-- one restrained primary accent plus carefully composed semantic
-  green/amber/red runtime states;
-- small, high-quality line/icon motifs and abstract geometry may establish
-  RoAgent visual identity, but decorative art must never obscure operational
-  information;
-- micro-interactions and transitions should communicate selection, state change
-  and panel hierarchy, not act as decoration for its own sake;
-- dense but breathable spacing with clear negative-space rhythm;
-- visible keyboard focus and 44px minimum primary touch target on narrow screens.
-
-The goal is recognizably product-grade and contemporary while preserving the
-clarity of a serious local control plane.
+The intended feeling is a clean contemporary blueprint + editorial information
+poster: expressive in Overview, disciplined when operating Tasks or Channels.
+The user-visible goal is quick scanning and safe action, not maximal decoration.
 
 ## Open-source visual-system reuse (October 2026)
 
@@ -153,12 +155,12 @@ RoAgent adopts **design patterns, not another framework's product model**.
 - **Motion** (MIT) remains optional. Prefer native CSS for small hover/refresh
   feedback, and honor `prefers-reduced-motion`.
 
-The canonical palette and shadow variables are in `frontend/src/styles.css`.
-The dark graphite sidebar is a navigation surface; center content remains
-warm-white and readable; the inspector stays a separate light diagnostic layer.
-The blue primary accent denotes selection, while domain accents group objects,
-never create synthetic Task/Agent/Runtime status. The Overview heading is
-explicitly line-broken in `ui-copy.ts` for typographic composition only.
+The canonical azure/white palette and structural rules are in
+`frontend/src/styles.css`. The pale navigation index is visually distinct
+from the bright center canvas; the Inspector is a quieter ice-blue technical
+layer. Domain accents stay within the azure/cyan family and never fabricate
+Task/Agent/Runtime status. The Overview headline is line-broken in
+`ui-copy.ts` solely for editorial composition.
 
 Prevent a prior regression: `.runtime-chip > span` inadvertently styled both the
 status dot and the bilingual text wrapper. Any compact status indicator must
