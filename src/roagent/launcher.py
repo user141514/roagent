@@ -196,6 +196,39 @@ def probe_mission_control(
     return ServiceProbe(False, "Mission Control root is not the built RoAgent UI")
 
 
+def probe_mission_control_compatibility(
+    runtime_url: str,
+    *,
+    repo_root: str | Path,
+    ui_probe: Callable[[str], ServiceProbe] = probe_mission_control,
+    fetch_json: Callable[[str], object] = _fetch_health,
+) -> ServiceProbe:
+    """Require the live API to match the contract compiled into Mission Control."""
+    ui = ui_probe(runtime_url)
+    if not ui.ready:
+        return ui
+
+    try:
+        local_schema = json.loads(
+            (Path(repo_root) / "frontend" / "openapi.json").read_text(encoding="utf-8")
+        )
+        live_schema = fetch_json(runtime_url.rstrip("/") + "/openapi.json")
+    except Exception as error:
+        return ServiceProbe(False, f"Mission Control API contract check failed: {error}")
+
+    if (
+        not isinstance(local_schema, dict)
+        or not isinstance(live_schema, dict)
+        or local_schema != live_schema
+    ):
+        # A schema-v3 daemon launched before an API update is not a compatible UI host.
+        return ServiceProbe(
+            False,
+            "OpenAPI contract mismatch: restart the existing RoAgent Runtime safely.",
+        )
+    return ServiceProbe(True)
+
+
 def probe_watchdog(
     *,
     fetch_json: Callable[[str], object] = _fetch_health,

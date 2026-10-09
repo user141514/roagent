@@ -15,6 +15,7 @@ double-click RoAgent desktop shortcut
   -> reuse a healthy RoAgent Runtime when present
   -> otherwise start exactly one background Runtime
   -> wait for authoritative /health readiness
+  -> verify the built Mission Control root and live OpenAPI contract compatibility
   -> reuse or recover the existing Watchdog through its supported silent launcher
   -> observe Sidecar / browser-relay health without taking ownership of them
   -> open Mission Control
@@ -44,6 +45,16 @@ and Runtime Core remains the only durable authority for product state.
   routes, so the UI and API share one origin.
 - Static UI serving is an adapter concern only and must not change OpenAPI or
   Runtime Core behavior.
+- Post-Checkpoint-X compatibility gate (2026-10-09): a schema-v3 `/health`
+  response alone does not prove that an older, still-running Runtime implements
+  the current frontend API. Before opening the browser, compare the checked-in
+  `frontend/openapi.json` with the live `GET /openapi.json` as JSON objects.
+  A missing, unreadable, or different contract must fail visibly without
+  killing, restarting, or adopting the existing Runtime. The operator may
+  restart it only after checking active Task/external-effect safety.
+- The contract snapshot is a deploy-time compatibility requirement, not
+  lifecycle, Task, or resource authority. Matching JSON key order/whitespace
+  is irrelevant; the semantic OpenAPI structure must match.
 
 ### Launcher singleton
 
@@ -117,7 +128,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install_roagent_shor
 - foreign port response fails without spawn/kill;
 - Watchdog healthy path is reused;
 - Watchdog start failure becomes a warning and does not block Runtime/browser;
-- browser open occurs only after Runtime readiness.
+- browser open occurs only after Runtime readiness and an OpenAPI contract match;
+- an old but healthy schema-v3 Runtime missing a new route must be rejected
+  without spawning, stopping, or adopting any process.
 
 ### Medium / integration
 
@@ -133,6 +146,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install_roagent_shor
 - launch through `pythonw.exe` with no persistent terminal window;
 - Runtime readiness is observed from `/health`;
 - Mission Control root returns the built bilingual UI;
+- live OpenAPI matches the frontend's versioned contract before browser open;
 - repeated launch reuses Runtime and Watchdog;
 - a Watchdog problem does not block Mission Control;
 - failure path is visible to the user.
@@ -168,7 +182,9 @@ Never:
 6. Watchdog/Sidecar/relay degradation is visible but non-blocking.
 7. The actual Desktop shortcut launches via `pythonw.exe` and leaves no
    persistent console window.
-8. Mission Control opens only after Runtime readiness is independently reread.
+8. Mission Control opens only after Runtime readiness and the frontend/live
+   OpenAPI contract match are independently reread. Mismatch fails visibly,
+   without auto-killing or replacing the running Runtime.
 9. Full Python/Ruff/frontend/build/diff gates pass.
 10. Independent OMP Checkpoint N reports PASS / ON_PLAN.
 

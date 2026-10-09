@@ -266,13 +266,15 @@ def main(argv: list[str] | None = None) -> int:
         from .launcher import (
             launch_runtime,
             prepare_local_services,
-            probe_mission_control,
+            probe_mission_control_compatibility,
         )
 
         result = launch_runtime(
             repo_root=args.repo_root,
             db_path=args.db,
-            ui_probe=probe_mission_control,
+            ui_probe=lambda url: probe_mission_control_compatibility(
+                url, repo_root=args.repo_root
+            ),
             before_open=prepare_local_services,
         )
         return 0 if result.ok else 2

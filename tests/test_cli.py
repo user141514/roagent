@@ -5,7 +5,7 @@ import json
 from fastapi.testclient import TestClient
 
 from roagent.cli import main
-from roagent.launcher import LaunchResult
+from roagent.launcher import LaunchResult, ServiceProbe
 from roagent.runtime_core.runtime import RuntimeCore
 
 
@@ -886,6 +886,13 @@ def test_cli_serve_can_pass_built_ui_directory_to_fastapi(tmp_path, monkeypatch)
 
 def test_cli_launch_delegates_to_launcher_without_owning_runtime_state(tmp_path, monkeypatch):
     calls = []
+    contract_checks = []
+
+    def fake_ui_probe(url, *, repo_root):
+        contract_checks.append((url, repo_root))
+        return ServiceProbe(True)
+
+    monkeypatch.setattr("roagent.launcher.probe_mission_control_compatibility", fake_ui_probe)
 
     def fake_launch_runtime(*, repo_root, db_path, ui_probe, before_open):
         calls.append((repo_root, db_path, ui_probe, before_open))
@@ -907,7 +914,8 @@ def test_cli_launch_delegates_to_launcher_without_owning_runtime_state(tmp_path,
     repo_root, called_db_path, ui_probe, before_open = calls[0]
     assert repo_root == tmp_path
     assert called_db_path == db_path
-    assert ui_probe.__name__ == "probe_mission_control"
+    assert ui_probe("http://127.0.0.1:8000/").ready is True
+    assert contract_checks == [("http://127.0.0.1:8000/", tmp_path)]
     assert before_open.__name__ == "prepare_local_services"
 
 

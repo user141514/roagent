@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from contextlib import contextmanager
@@ -14,6 +15,7 @@ from roagent.launcher import (
     launch_runtime,
     prepare_local_services,
     probe_mission_control,
+    probe_mission_control_compatibility,
     probe_relay,
     probe_runtime,
     start_watchdog_silently,
@@ -299,6 +301,93 @@ def test_probe_mission_control_requires_built_roagent_page():
 
     assert ready == ServiceProbe(True)
     assert missing.ready is False
+
+
+def test_mission_control_contract_gate_accepts_semantically_identical_openapi(tmp_path):
+    schema = {"openapi": "3.1.0", "paths": {"/worktrees": {}, "/tasks": {}}}
+    frontend = tmp_path / "frontend"
+    frontend.mkdir()
+    (frontend / "openapi.json").write_text(
+        json.dumps(schema, indent=2), encoding="utf-8"
+    )
+
+    def fetch_live_openapi(url: str) -> object:
+        assert url == "http://127.0.0.1:8000/openapi.json"
+        return {"paths": {"/tasks": {}, "/worktrees": {}}, "openapi": "3.1.0"}
+
+    result = probe_mission_control_compatibility(
+        "http://127.0.0.1:8000/",
+        repo_root=tmp_path,
+        ui_probe=lambda _url: ServiceProbe(True),
+        fetch_json=fetch_live_openapi,
+    )
+
+    assert result == ServiceProbe(True)
+
+
+def test_mission_control_contract_gate_rejects_stale_runtime_without_opening_browser(tmp_path):
+    frontend = tmp_path / "frontend"
+    frontend.mkdir()
+    (frontend / "openapi.json").write_text(
+        json.dumps({"openapi": "3.1.0", "paths": {"/worktrees": {}}}),
+        encoding="utf-8",
+    )
+    events: list[str] = []
+
+    result = launch_runtime(
+        repo_root=tmp_path,
+        db_path=tmp_path / "runtime.sqlite3",
+        lock_factory=lambda: _lock(True),
+        probe=lambda _url: RuntimeProbe(RuntimeProbeState.READY),
+        ui_probe=lambda url: probe_mission_control_compatibility(
+            url,
+            repo_root=tmp_path,
+            ui_probe=lambda _url: ServiceProbe(True),
+            fetch_json=lambda _url: {"openapi": "3.1.0", "paths": {}},
+        ),
+        spawn=lambda *_args: (_ for _ in ()).throw(AssertionError("must not spawn")),
+        before_open=lambda: (_ for _ in ()).throw(AssertionError("no optional probes")),
+        open_browser=lambda _url: events.append("open"),
+        show_error=events.append,
+    )
+
+    assert result.ok is False
+    assert result.started_runtime is False
+    assert "OpenAPI contract mismatch" in events[0]
+    assert "open" not in events
+
+
+def test_mission_control_contract_gate_fails_closed_on_missing_local_schema(tmp_path):
+    result = probe_mission_control_compatibility(
+        "http://127.0.0.1:8000/",
+        repo_root=tmp_path,
+        ui_probe=lambda _url: ServiceProbe(True),
+        fetch_json=lambda _url: (_ for _ in ()).throw(AssertionError("must not fetch")),
+    )
+    assert result.ready is False
+    assert "contract" in (result.detail or "").lower()
+
+
+def test_mission_control_contract_gate_fails_closed_when_live_schema_is_unavailable(tmp_path):
+    frontend = tmp_path / "frontend"
+    frontend.mkdir()
+    (frontend / "openapi.json").write_text(
+        json.dumps({"openapi": "3.1.0", "paths": {"/worktrees": {}}}),
+        encoding="utf-8",
+    )
+
+    def unavailable(_url: str) -> object:
+        raise ConnectionRefusedError("live OpenAPI unavailable")
+
+    result = probe_mission_control_compatibility(
+        "http://127.0.0.1:8000/",
+        repo_root=tmp_path,
+        ui_probe=lambda _url: ServiceProbe(True),
+        fetch_json=unavailable,
+    )
+
+    assert result.ready is False
+    assert "live OpenAPI unavailable" in (result.detail or "")
 
 
 def test_launch_rejects_ready_runtime_without_mission_control_ui(tmp_path):
