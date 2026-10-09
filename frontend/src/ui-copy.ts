@@ -261,7 +261,11 @@ export const taskCopy = {
 
 export const overviewCopy = {
   kicker: { zh: "本地智能体运营", en: "Local-first agent operations" },
-  title: { zh: "操作工作，而不是操作机器。", en: "Operate the work, not the machinery." },
+  title: {
+    zhLead: "操作工作，",
+    zhTail: "而不是操作机器。",
+    en: "Operate the work, not the machinery.",
+  },
   description: {
     zh: "目标、任务、通道与成果保持简单；协议细节只在需要诊断时展开。",
     en: "Goals, Tasks, Channels and Artifacts stay simple; protocol detail stays available for diagnosis.",

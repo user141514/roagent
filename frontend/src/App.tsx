@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ListTodo, Package, RadioTower, Target } from "lucide-react";
 
 import {
   AgentRecoverySelectionError,
@@ -1643,7 +1644,8 @@ export function App() {
                 <BilingualLabel copy={overviewCopy.kicker} compact />
               </p>
               <h2>
-                {overviewCopy.title.zh}
+                <span className="overview-headline-line">{overviewCopy.title.zhLead}</span>
+                <span className="overview-headline-line">{overviewCopy.title.zhTail}</span>
                 <span className="overview-title-en">{overviewCopy.title.en}</span>
               </h2>
               <p>
@@ -1672,6 +1674,7 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">01</span>
+              <span className="overview-card-glyph" aria-hidden="true"><Target size={20} strokeWidth={1.65} /></span>
               <strong>
                 <BilingualLabel copy={overviewCopy.cards.goals.title} />
               </strong>
@@ -1691,6 +1694,7 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">02</span>
+              <span className="overview-card-glyph" aria-hidden="true"><ListTodo size={20} strokeWidth={1.65} /></span>
               <strong>
                 <BilingualLabel copy={overviewCopy.cards.tasks.title} />
               </strong>
@@ -1710,6 +1714,7 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">03</span>
+              <span className="overview-card-glyph" aria-hidden="true"><RadioTower size={20} strokeWidth={1.65} /></span>
               <strong>
                 <BilingualLabel copy={overviewCopy.cards.channels.title} />
               </strong>
@@ -1729,6 +1734,7 @@ export function App() {
               type="button"
             >
               <span className="overview-card-index">04</span>
+              <span className="overview-card-glyph" aria-hidden="true"><Package size={20} strokeWidth={1.65} /></span>
               <strong>
                 <BilingualLabel copy={overviewCopy.cards.artifacts.title} />
               </strong>

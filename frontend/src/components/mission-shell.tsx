@@ -1,4 +1,13 @@
 import type { ReactNode } from "react";
+import {
+  Activity,
+  LayoutDashboard,
+  ListTodo,
+  Package,
+  RadioTower,
+  RefreshCw,
+  Target,
+} from "lucide-react";
 
 import { shellCopy, type BilingualCopy } from "../ui-copy";
 import { runtimeHealthState } from "../runtime-health";
@@ -64,64 +73,18 @@ const navItems: Array<{
   },
 ];
 
+const navIcons = {
+  overview: LayoutDashboard,
+  goal: Target,
+  task: ListTodo,
+  artifact: Package,
+  channel: RadioTower,
+  event: Activity,
+} satisfies Record<IconName, typeof LayoutDashboard>;
+
 function Icon({ name }: { name: IconName }) {
-  if (name === "overview") {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <rect height="6" rx="1.5" width="6" x="3" y="3" />
-        <rect height="6" rx="1.5" width="6" x="15" y="3" />
-        <rect height="6" rx="1.5" width="6" x="3" y="15" />
-        <rect height="6" rx="1.5" width="6" x="15" y="15" />
-      </svg>
-    );
-  }
-
-  if (name === "goal") {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="8" />
-        <circle cx="12" cy="12" r="3" />
-        <path d="m14.2 9.8 5-5" />
-      </svg>
-    );
-  }
-
-  if (name === "task") {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <rect height="16" rx="2" width="16" x="4" y="4" />
-        <path d="m8 12 2.4 2.4L16.5 8.5" />
-      </svg>
-    );
-  }
-
-  if (name === "artifact") {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <path d="M6 3.5h8l4 4V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
-        <path d="M14 3.5V8h4" />
-        <path d="M8 13h7M8 17h5" />
-      </svg>
-    );
-  }
-
-  if (name === "channel") {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <circle cx="6" cy="12" r="2.5" />
-        <circle cx="18" cy="6" r="2.5" />
-        <circle cx="18" cy="18" r="2.5" />
-        <path d="m8.2 10.9 7.5-3.8M8.2 13.1l7.5 3.8" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="M5 5v14h14" />
-      <path d="M8 15.5 11 12l2.5 2 4.5-6" />
-    </svg>
-  );
+  const Component = navIcons[name];
+  return <Component aria-hidden="true" focusable="false" strokeWidth={1.8} />;
 }
 
 export function MissionShell({
@@ -168,6 +131,7 @@ export function MissionShell({
               className={activeView === item.key ? "mission-nav-item active" : "mission-nav-item"}
               key={item.key}
               onClick={() => onViewChange(item.key)}
+              aria-current={activeView === item.key ? "page" : undefined}
               type="button"
             >
               <span className="mission-nav-icon">
@@ -224,6 +188,7 @@ export function MissionShell({
               disabled={refreshDisabled || isRefreshing}
               onClick={onRefresh}
             >
+              <RefreshCw aria-hidden="true" className={isRefreshing ? "refresh-spinning" : undefined} size={14} strokeWidth={1.8} />
               <BilingualLabel
                 compact
                 copy={

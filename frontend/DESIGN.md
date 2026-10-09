@@ -136,11 +136,41 @@ The interface should feel intentionally composed:
 The goal is recognizably product-grade and contemporary while preserving the
 clarity of a serious local control plane.
 
+## Open-source visual-system reuse (October 2026)
+
+RoAgent adopts **design patterns, not another framework's product model**.
+
+- **shadcn/ui** (MIT; already vendored under `references/frontend/shadcn-ui`):
+  preserve its emphasis on semantic CSS tokens, restrained radii, tactile focus
+  rings, neutral card surfaces, and readable operational controls. The RoAgent
+  frontend remains React + existing CSS; do not migrate to Tailwind/Radix merely
+  to obtain visual styling.
+- **Lucide React** (ISC): use its consistent stroke icon family for the six
+  workspace navigation entries, refresh action, and Overview shortcuts.
+  Decorative icons must remain `aria-hidden` and never replace visible labels.
+- **Base UI** (MIT) is a candidate for future complex accessible popovers and
+  comboboxes; do not install it unless an actual interaction requirement exists.
+- **Motion** (MIT) remains optional. Prefer native CSS for small hover/refresh
+  feedback, and honor `prefers-reduced-motion`.
+
+The canonical palette and shadow variables are in `frontend/src/styles.css`.
+The dark graphite sidebar is a navigation surface; center content remains
+warm-white and readable; the inspector stays a separate light diagnostic layer.
+The blue primary accent denotes selection, while domain accents group objects,
+never create synthetic Task/Agent/Runtime status. The Overview heading is
+explicitly line-broken in `ui-copy.ts` for typographic composition only.
+
+Prevent a prior regression: `.runtime-chip > span` inadvertently styled both the
+status dot and the bilingual text wrapper. Any compact status indicator must
+style **only its dedicated indicator**, not an arbitrary descendant `span`.
+
 ## Layout rules
 
 - Sidebar: 228–252px, persistent desktop, compact mobile.
 - Center: min-width 0, scrolls independently.
-- Inspector: 300–340px, hidden below tablet width or user-toggleable later.
+- Inspector: 300–340px, hidden at or below 1240px while the 3-column
+  layout would otherwise squeeze the central workspace; prioritize operable
+  list/detail widths over keeping a nominal desktop inspector visible.
 - Header/topbar: 52–60px, contains current workspace title and runtime health.
 - Avoid full-width forms. Put commands in compact action panels.
 - Use list/detail composition instead of stacked sections.
