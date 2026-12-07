@@ -1,0 +1,206 @@
+/* Advanced Console overview: operational summary instead of decorative hero. */
+.console-rebuilt .console-overview { display: grid; gap: 25px; }
+.console-overview-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 156px;
+  padding: 25px 28px;
+  border: 1px solid var(--ro-outline);
+  border-radius: 12px;
+  background: var(--ro-hero);
+}
+.console-overview-eyebrow {
+  color: var(--ro-brand);
+  font-size: 10px;
+  font-weight: 670;
+  letter-spacing: .1em;
+}
+.console-overview-hero h2 {
+  margin: 11px 0 8px;
+  color: var(--ro-ink);
+  font-size: clamp(23px, 3vw, 31px);
+  font-weight: 660;
+  letter-spacing: -.045em;
+  line-height: 1.3;
+}
+.console-overview-hero p {
+  max-width: 590px;
+  margin: 0;
+  color: var(--ro-subtle-ink);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.console-rebuilt .console-overview-primary {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 39px;
+  padding: 0 15px;
+  border: 1px solid var(--ro-brand);
+  border-radius: 8px;
+  background: var(--ro-brand);
+  color: var(--ro-on-brand);
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 630;
+}
+.console-rebuilt .console-overview-primary:hover:not(:disabled) {
+  border-color: var(--ro-brand-hover);
+  background: var(--ro-brand-hover);
+  color: var(--ro-on-brand);
+}
+.console-overview-section { display: grid; gap: 13px; min-width: 0; }
+.console-overview-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+.console-overview-section-heading h3 {
+  margin: 0;
+  color: var(--ro-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+.console-overview-section-heading > span {
+  color: var(--ro-faint-ink);
+  font-size: 10px;
+  letter-spacing: .07em;
+}
+.console-overview-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.console-overview-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 17px 19px 15px;
+  border: 1px solid var(--ro-outline);
+  border-radius: 10px;
+  background: var(--ro-surface-2);
+}
+.console-overview-stat > span {
+  color: var(--ro-subtle-ink);
+  font-size: 11.5px;
+}
+.console-overview-stat > strong {
+  color: var(--ro-ink);
+  font-size: 29px;
+  font-weight: 625;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.console-overview-stat > small {
+  overflow: hidden;
+  color: var(--ro-faint-ink);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console-overview-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.console-rebuilt .console-overview-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  min-height: 99px;
+  padding: 16px;
+  border: 1px solid var(--ro-outline);
+  border-radius: 10px;
+  background: var(--ro-surface-2);
+  color: var(--ro-ink);
+  box-shadow: none;
+  text-align: left;
+  transform: none;
+}
+.console-rebuilt .console-overview-shortcut:hover:not(:disabled) {
+  border-color: var(--ro-outline-strong);
+  background: var(--ro-surface-muted);
+  color: var(--ro-ink);
+}
+.console-overview-shortcut-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--ro-brand-soft);
+  color: var(--ro-brand);
+}
+.console-overview-shortcut-copy { display: grid; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.console-overview-shortcut-copy strong {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--ro-ink);
+  font-size: 13px;
+  font-weight: 630;
+}
+.console-overview-shortcut-copy strong small {
+  color: var(--ro-faint-ink);
+  font-size: 10px;
+  font-weight: 490;
+}
+.console-overview-shortcut-copy > span {
+  color: var(--ro-subtle-ink);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.console-overview-shortcut-arrow { flex: 0 0 auto; color: var(--ro-faint-ink); }
+.console-overview-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 18px;
+  border: 1px solid var(--ro-outline);
+  border-radius: 10px;
+  background: var(--ro-surface-muted);
+}
+.console-overview-health { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.console-overview-health > svg { flex: 0 0 auto; color: var(--ro-faint-ink); }
+.console-overview-health > div { display: grid; gap: 3px; min-width: 0; }
+.console-overview-health strong { color: var(--ro-ink); font-size: 12px; font-weight: 620; }
+.console-overview-health span { color: var(--ro-subtle-ink); font-size: 11px; }
+.console-rebuilt .console-overview-bottom button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-height: 35px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ro-subtle-ink);
+  box-shadow: none;
+  font-size: 11.5px;
+}
+.console-rebuilt .console-overview-bottom button:hover:not(:disabled) {
+  color: var(--ro-ink);
+  background: var(--ro-hover);
+}
+@media (max-width: 1080px) {
+  .console-overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .console-overview-shortcuts { grid-template-columns: minmax(0, 1fr); }
+  .console-rebuilt .console-overview-shortcut { min-height: 78px; }
+}
+@media (max-width: 760px) {
+  .console-overview-hero { display: grid; min-height: 0; padding: 21px; }
+  .console-overview-hero h2 { font-size: 23px; }
+  .console-rebuilt .console-overview-primary { justify-self: start; }
+  .console-overview-stats { gap: 9px; }
+  .console-overview-stat { padding: 13px; }
+  .console-overview-bottom { align-items: flex-start; flex-direction: column; }
+}

@@ -1472,3 +1472,127 @@ scope drift.
 Checkpoint X is accepted after 5 focused Runtime/API/CLI tests, 36 frontend tests,
 210 green Python tests, generated-client/static gates, real browser canonical-resource
 reuse evidence, and independent read-only OMP review: **PASS / ON_PLAN**.
+
+## Phase 28 — Read-only Workbench / Orca-sub foundation (in progress)
+
+Authority: docs/WORKBENCH_ORCA_SUB_V0.md. This phase does NOT authorize
+another Task writer or any external worker dispatch.
+
+### Task 28.1 — Orca status observation (implemented)
+
+GET /integrations/orca/status runs one bounded, non-mutating Orca CLI
+status observation. A missing or stopped Orca runtime is an expected explicit
+result, not authority to start or reset Orca.
+
+Acceptance:
+- missing/offline/running/timeout/invalid CLI responses are differentiated;
+- response fields are allowlisted and never include terminal transcripts;
+- the GET does not write Runtime events, tasks or resource claims;
+- Python focused 5/5 and Ruff pass.
+
+### Task 28.2 — Project/worktree/agent workbench (implemented)
+
+Expose a Workbench navigation item reusing Runtime's already accepted known
+worktree projection, Task owner IDs and Agent states, plus independent Orca status.
+The UI is read-only: selection does not claim a worktree.
+
+Acceptance:
+- selected and stale/missing Task claims remain visibly occupied;
+- explicit source labels prevent projecting Orca lifecycle onto Runtime;
+- Orca-sub Dispatch bridge is shown as not implemented, never as ready;
+- 39 frontend tests and real desktop/mobile browser acceptance pass;
+- all existing Task/Goal/Artifact/Channel commands remain intact.
+
+### Task 28.3 — Orca external Project/Worktree/Terminal inventory (implemented)
+
+Real Orca runtime version 1.4.178-rc.2 was queried after starting its local
+headless service without remote pairing. It reported 5 Projects, 6 Worktrees,
+0 Terminals, and host scope local. The API and Workbench now expose separate
+external source-marked projections without adopting any into Runtime claims.
+
+Acceptance:
+- bounded, allowlisted, read-only CLI queries (4s per list, max 100 objects);
+- no terminal output, account data or private session payload exposed;
+- timeout/partial failures remain unknown instead of falsely zero;
+- 5 focused Python inventory tests and 1 Vite proxy route regression test;
+- real API returns 200 JSON on /worktrees and /integrations/orca/inventory;
+- Chromium Workbench selection shows Orca cs_work main + 1 child worktree;
+- 390px mobile, dark-mode persistence, Task navigation remain operable;
+- actual default `orca serve --no-pairing` binds 0.0.0.0:6768, so the
+  temporary test process was stopped after collecting read-only evidence;
+- 224/224 full Python tests, 40/40 frontend tests, Ruff, and build pass;
+- six explicit Orca-sub readiness gates now include a separate unverified
+  network/permission boundary before any Dispatch adapter is enabled.
+
+### Checkpoint Y — orchestration authority audit (PENDING)
+
+V0 and V1 read-only functionality is implemented and has passed developer tests
+and browser evidence; this is **not** an independent authority audit pass.
+Before any mutation/worker execution, independently audit duplicate dispatch,
+host-scoped identity, stale/partial external observations, path aliases,
+credential exposure, terminal retirement and Task acceptance boundaries.
+
+No Orca Run/Task/Dispatch/Worker creation, termination or cross-host
+worktree claiming is enabled. The next mutation phase needs a separate
+permission policy and authoritative idempotent dispatch adapter.
+
+## Phase 29 — Studio Chat / Orca terminal Work shell (PTY implemented; Chat in Phase 30)
+
+Authority: docs/STUDIO_SHELL_V1.md. Supersedes the default seven-section
+Mission Control UI but not the underlying Runtime commands.
+
+- Default UI is a 2-pane Project/Worktree sidebar + Chat/Work main workspace.
+- Source-marked project discovery via bounded GET /integrations/local-git and
+  existing Orca inventory fallback, plus a one-prompt explicit Git repository
+  registration (navigation only). No automatic claim by path/name.
+- Chat now selects between API Route (default) and locally authenticated Codex,
+  with real durable Conversation/Turn/ChatEvent state under a separate store.
+  No implicit workspace-write Task or fake response; see Phase 30.
+- Work now uses Windows pywinpty PTYs and MIT-licensed xterm.js: select
+  worktree and click New Terminal (PowerShell, Codex, Claude), then type,
+  switch tabs, resize, rename, split and close. No Goal/Task form is required.
+  A terminal process is not a Runtime Task and cannot change Task status.
+- Advanced Console retains all existing commands, reachable via shell actions.
+- Original Claude-inspired warm palette preserved, responsive desktop and
+  mobile Chat/Work switch with side drawer and reduced motion.
+
+### Pending transitions
+
+Chat provider selection is implemented; deeper custom Agent profiles and
+supervised GAgent tool loops remain a separate future phase.
+Terminal persistence: native PTYs are currently API-process owned; durable
+survival across API restart and supervised Orca-sub Dispatch require a future
+ownership/lifecycle phase. Cross-site requests and remote peers are rejected;
+all terminal calls require a local ephemeral access key. No public listener.
+Chat cannot implicitly start Work tasks.
+
+## Phase 30 — BYOK-first API Route for Studio Chat (implemented locally)
+
+Authority: docs/CHAT_API_ROUTING_V1.md. User priority is cost-efficient
+API Key + route, with Codex ChatGPT login as an optional separate provider.
+
+- Expose settings for API Base URL, Responses vs Chat Completions,
+  model ID and Windows DPAPI-protected per-user API Key.
+- Support environment key fallback and a custom HTTPS model gateway.
+  Local-only HTTP is allowed for an explicitly selected loopback service.
+- Deny credential-bearing URLs and bearer-token redirects; never store keys
+  in Chat SQLite, frontend assets, Git or model request payload JSON.
+- Stream either protocol into the durable Chat event log. Bound restored
+  conversation context to avoid silently sending megabytes of paid history.
+- Keep Codex CLI login unchanged; do not introduce redundant OAuth
+  credentials in the route-first path.
+- Frontend routes directly to the selected provider and persists route
+  metadata; empty configurations cannot silently start model requests.
+- A synthetic local HTTP router was used through the real Chromium UI:
+  route/protocol/model/key saved, a Chat Turn streamed a real local response,
+  refresh restored the answer, and Runtime Task events were unchanged.
+  Test Key was removed. No third-party paid inference was initiated.
+- Python and front-end full suites, routing security tests and CDP
+  replay should remain green before shipping.
+
+### Pending Phase 30 acceptance
+
+A real user-owned external provider Key/model must successfully complete one
+authorized inference before marking that particular gateway compatible.
+Gateway pricing/entitlement cannot be inferred from a saved API Key.
+Persistent multi-profile API routing is deferred pending real user demand.

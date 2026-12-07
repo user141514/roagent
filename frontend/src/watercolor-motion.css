@@ -1,0 +1,136 @@
+/* RoAgent pressure-brush identity. Original paths, no vendor icon or font.
+   Only cheap opacity/transform animation runs during generation. */
+.ro-watercolor-mark {
+  display: inline-grid;
+  place-items: center;
+  width: fit-content;
+  height: fit-content;
+  flex: 0 0 auto;
+  pointer-events: none;
+  user-select: none;
+}
+.ro-watercolor-mark svg {
+  display: block;
+  overflow: visible;
+  transform-origin: 48px 48px;
+  transition: transform 340ms cubic-bezier(.22,.68,.27,1);
+}
+.ro-watercolor-mark .ro-ink-sweep,
+.ro-watercolor-mark .ro-ink-wash,
+.ro-watercolor-mark .ro-ink-hairlines {
+  transform-origin: 48px 48px;
+}
+.ro-watercolor-mark.active svg {
+  animation: ro-bloom-breathe 3.5s cubic-bezier(.45,0,.55,1) infinite;
+}
+.ro-watercolor-mark.active .ro-ink-hairlines {
+  animation: ro-ink-reflect 3.5s ease-in-out infinite;
+}
+.ro-watercolor-mark.active .ro-ink-wash {
+  animation: ro-wash-glow 3.5s ease-in-out infinite;
+}
+.studio-chat-emblem {
+  isolation: isolate;
+}
+.studio-chat-live .studio-chat-emblem {
+  width: 84px;
+  height: 84px;
+  margin-bottom: 15px;
+  border: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 50% 53%, rgb(173 144 229 / 9%), transparent 67%);
+  box-shadow: none;
+  filter: none;
+}
+.studio-chat-greeting .studio-chat-emblem:hover .ro-watercolor-mark:not(.active) svg {
+  transform: scale(1.045) rotate(-2deg);
+}
+.studio-chat-assistant-mark {
+  background: color-mix(in srgb, var(--ro-brand-soft) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ro-brand) 9%, var(--ro-outline));
+  box-shadow: none;
+}
+.studio-logo {
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  overflow: visible;
+}
+.studio-logo .ro-watercolor-mark {
+  filter: none;
+}
+.studio-brand strong {
+  font-family: var(--ro-font-serif);
+  font-size: 19px;
+  font-weight: 520;
+  letter-spacing: -.045em;
+}
+/* Use a calligraphic Chinese face for one display line only.
+   Ordinary interface text remains DM Sans / system sans for legibility. */
+.studio-chat-greeting h1,
+.studio-chat-live .studio-chat-greeting h1 {
+  font-family: var(--ro-font-calligraphy);
+  font-size: clamp(34px, 3.95vw, 45px);
+  font-weight: 400;
+  line-height: 1.32;
+  letter-spacing: .065em;
+  text-wrap: balance;
+  color: var(--ro-hero-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.studio-chat-greeting p {
+  font-size: 13px;
+  letter-spacing: .012em;
+  color: var(--ro-subtle-ink);
+}
+.studio-chat-live .studio-chat-composer {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--ro-outline) 82%, var(--ro-brand) 18%);
+  box-shadow: 0 8px 28px rgb(79 44 131 / 5%), 0 2px 3px rgb(79 44 131 / 2%);
+}
+.studio-chat-live .studio-chat-composer:focus-within {
+  border-color: color-mix(in srgb, var(--ro-brand) 40%, var(--ro-outline));
+  box-shadow: 0 9px 30px rgb(92 59 155 / 7%), 0 0 0 2px var(--ro-focus-ring);
+}
+.studio-chat-assistant .studio-chat-reply {
+  font-family: var(--ro-font-sans);
+  line-height: 1.82;
+}
+.studio-chat-starters > button {
+  border-color: color-mix(in srgb, var(--ro-outline) 93%, transparent);
+  box-shadow: 0 4px 15px rgb(90 61 128 / 2%);
+  border-radius: 12px;
+}
+.studio-icon-button svg,
+.studio-chat-toolbar-button svg,
+.studio-chat-starters > button > svg {
+  stroke-width: 1.65;
+}
+.studio-chat-header,
+.studio-sidebar {
+  border-color: color-mix(in srgb, var(--ro-outline) 80%, transparent);
+}
+@keyframes ro-bloom-breathe {
+  0%, 100% { transform: scale(1) rotate(-1deg); }
+  50% { transform: scale(1.045) rotate(1.5deg); }
+}
+@keyframes ro-ink-reflect {
+  0%, 100% { opacity: .7; transform: translateX(-.5px); }
+  50% { opacity: 1; transform: translateX(.5px); }
+}
+@keyframes ro-wash-glow {
+  0%, 100% { opacity: .7; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ro-watercolor-mark.active svg,
+  .ro-watercolor-mark.active .ro-ink-hairlines,
+  .ro-watercolor-mark.active .ro-ink-wash {
+    animation: none !important;
+  }
+  .ro-watercolor-mark svg,
+  .studio-chat-starters > button {
+    transition: none !important;
+  }
+}

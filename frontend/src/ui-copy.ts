@@ -16,6 +16,8 @@ export const shellCopy = {
   checkingRuntime: { zh: "检查运行时", en: "Checking runtime" },
   refreshRuntime: { zh: "刷新", en: "Refresh" },
   refreshingRuntime: { zh: "刷新中", en: "Refreshing" },
+  switchToLight: { zh: "切换到浅色主题", en: "Switch to light theme" },
+  switchToDark: { zh: "切换到深色主题", en: "Switch to dark theme" },
   nav: {
     overview: {
       label: { zh: "总览", en: "Overview" },
@@ -31,6 +33,11 @@ export const shellCopy = {
       label: { zh: "任务", en: "Tasks" },
       description: { zh: "执行与恢复", en: "Execution & recovery" },
       eyebrow: { zh: "执行", en: "Execution" },
+    },
+    workbench: {
+      label: { zh: "工作台", en: "Workbench" },
+      description: { zh: "工作树与编排", en: "Worktrees & agents" },
+      eyebrow: { zh: "协同", en: "Orchestration" },
     },
     artifacts: {
       label: { zh: "成果", en: "Artifacts" },
@@ -455,6 +462,10 @@ export const inspectorCopy = {
     tasks: {
       zh: "任务生命周期、执行世代与证据始终由 Runtime Core 接受。",
       en: "Task lifecycle, incarnation and evidence remain Runtime Core authority.",
+    },
+    workbench: {
+      zh: "外部 Orca 状态仅为实时观测；Runtime Core 仍单独接受 Task 和 Worktree Claim。",
+      en: "Orca status is read-only external evidence; Runtime Core owns Task and Worktree Claim acceptance.",
     },
     artifacts: {
       zh: "成果是持久引用，不证明文件存在或任务完成。",

@@ -208,6 +208,793 @@
         "title": "ChannelReliability",
         "type": "string"
       },
+      "ChatConfigUpdate": {
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "api_protocol": {
+            "anyOf": [
+              {
+                "enum": [
+                  "responses",
+                  "chat_completions",
+                  "anthropic_messages"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Protocol"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "clear_api_key": {
+            "default": false,
+            "title": "Clear Api Key",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "title": "ChatConfigUpdate",
+        "type": "object"
+      },
+      "ChatConfigView": {
+        "properties": {
+          "api_chat_protocol_version": {
+            "const": 2,
+            "default": 2,
+            "title": "Api Chat Protocol Version",
+            "type": "integer"
+          },
+          "api_key_configured": {
+            "title": "Api Key Configured",
+            "type": "boolean"
+          },
+          "api_key_persistence_supported": {
+            "title": "Api Key Persistence Supported",
+            "type": "boolean"
+          },
+          "api_key_source": {
+            "title": "Api Key Source",
+            "type": "string"
+          },
+          "api_protocol": {
+            "enum": [
+              "responses",
+              "chat_completions",
+              "anthropic_messages"
+            ],
+            "title": "Api Protocol",
+            "type": "string"
+          },
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "codex_installed": {
+            "title": "Codex Installed",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "native_chat_protocol_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Native Chat Protocol Version",
+            "type": "integer"
+          },
+          "omp_native_protocol_version": {
+            "const": 2,
+            "default": 2,
+            "title": "Omp Native Protocol Version",
+            "type": "integer"
+          },
+          "work_handoff_protocol_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Work Handoff Protocol Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "base_url",
+          "api_protocol",
+          "api_key_configured",
+          "api_key_source",
+          "api_key_persistence_supported",
+          "codex_installed"
+        ],
+        "title": "ChatConfigView",
+        "type": "object"
+      },
+      "ChatConnectionCheckView": {
+        "properties": {
+          "available_models": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Available Models",
+            "type": "array"
+          },
+          "key_accepted": {
+            "title": "Key Accepted",
+            "type": "boolean"
+          },
+          "model_listed": {
+            "title": "Model Listed",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "connected",
+              "not_configured",
+              "unsupported_route",
+              "authentication_failed",
+              "rate_limited",
+              "quota_exceeded",
+              "network_unavailable",
+              "provider_unavailable",
+              "provider_failed",
+              "model_not_listed",
+              "protocol_mismatch"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "suggested_models": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggested Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "key_accepted",
+          "model_listed"
+        ],
+        "title": "ChatConnectionCheckView",
+        "type": "object"
+      },
+      "ChatConversationCreate": {
+        "properties": {
+          "model_id": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_provider": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Provider"
+          },
+          "provider": {
+            "default": "api_agent",
+            "enum": [
+              "codex",
+              "openai_api",
+              "omp_cli",
+              "omp_native",
+              "native_agent",
+              "api_agent"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "worktree": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Worktree",
+            "type": "string"
+          }
+        },
+        "required": [
+          "worktree"
+        ],
+        "title": "ChatConversationCreate",
+        "type": "object"
+      },
+      "ChatConversationView": {
+        "properties": {
+          "api_base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Base Url"
+          },
+          "api_protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Protocol"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Provider"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "provider_thread": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Thread"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "worktree": {
+            "title": "Worktree",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "worktree",
+          "title",
+          "provider_thread",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ChatConversationView",
+        "type": "object"
+      },
+      "ChatEventView": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "conversation_id",
+          "turn_id",
+          "kind",
+          "text",
+          "created_at"
+        ],
+        "title": "ChatEventView",
+        "type": "object"
+      },
+      "ChatHistoryView": {
+        "properties": {
+          "activity": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Activity",
+            "type": "array"
+          },
+          "conversation": {
+            "$ref": "#/components/schemas/ChatConversationView"
+          },
+          "event_cursor": {
+            "default": 0,
+            "title": "Event Cursor",
+            "type": "integer"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurnView"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "conversation",
+          "turns"
+        ],
+        "title": "ChatHistoryView",
+        "type": "object"
+      },
+      "ChatProviderAuthView": {
+        "properties": {
+          "api_key_configured": {
+            "title": "Api Key Configured",
+            "type": "boolean"
+          },
+          "api_key_source": {
+            "title": "Api Key Source",
+            "type": "string"
+          },
+          "api_model": {
+            "title": "Api Model",
+            "type": "string"
+          },
+          "codex": {
+            "$ref": "#/components/schemas/CodexAccountStatusView"
+          },
+          "login": {
+            "$ref": "#/components/schemas/CodexLoginStateView"
+          }
+        },
+        "required": [
+          "codex",
+          "login",
+          "api_key_configured",
+          "api_key_source",
+          "api_model"
+        ],
+        "title": "ChatProviderAuthView",
+        "type": "object"
+      },
+      "ChatTurnRequest": {
+        "properties": {
+          "allow_delegation": {
+            "default": false,
+            "title": "Allow Delegation",
+            "type": "boolean"
+          },
+          "execution_scope": {
+            "default": "workspace",
+            "enum": [
+              "workspace",
+              "local_storage"
+            ],
+            "title": "Execution Scope",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 12000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "text"
+        ],
+        "title": "ChatTurnRequest",
+        "type": "object"
+      },
+      "ChatTurnView": {
+        "properties": {
+          "allow_delegation": {
+            "default": false,
+            "title": "Allow Delegation",
+            "type": "boolean"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "execution_scope": {
+            "default": "workspace",
+            "enum": [
+              "workspace",
+              "local_storage"
+            ],
+            "title": "Execution Scope",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "conversation_id",
+          "request_id",
+          "text",
+          "reply",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ChatTurnView",
+        "type": "object"
+      },
+      "CodexAccountStatusView": {
+        "properties": {
+          "auth_mode": {
+            "enum": [
+              "chatgpt",
+              "api_key",
+              "none",
+              "unknown"
+            ],
+            "title": "Auth Mode",
+            "type": "string"
+          },
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "logged_in",
+              "not_logged_in",
+              "unknown",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "installed",
+          "status",
+          "auth_mode",
+          "observed_at",
+          "reason"
+        ],
+        "title": "CodexAccountStatusView",
+        "type": "object"
+      },
+      "CodexLoginStartedView": {
+        "properties": {
+          "authorization_url": {
+            "title": "Authorization Url",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "idle",
+              "pending",
+              "completed",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "started_at",
+          "reason",
+          "authorization_url"
+        ],
+        "title": "CodexLoginStartedView",
+        "type": "object"
+      },
+      "CodexLoginStateView": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "idle",
+              "pending",
+              "completed",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "started_at",
+          "reason"
+        ],
+        "title": "CodexLoginStateView",
+        "type": "object"
+      },
+      "CodexModelView": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "is_default"
+        ],
+        "title": "CodexModelView",
+        "type": "object"
+      },
+      "CodexModelsView": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/CodexModelView"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "models",
+          "observed_at",
+          "truncated"
+        ],
+        "title": "CodexModelsView",
+        "type": "object"
+      },
       "CommandReceiptView": {
         "properties": {
           "command_id": {
@@ -503,6 +1290,901 @@
           "released_at"
         ],
         "title": "LeaseView",
+        "type": "object"
+      },
+      "LocalAgentCLIView": {
+        "properties": {
+          "detected": {
+            "title": "Detected",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "coding_agent",
+              "orchestrator"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "codex",
+              "claude",
+              "orca"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "terminal_preset_supported": {
+            "title": "Terminal Preset Supported",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "detected",
+          "terminal_preset_supported"
+        ],
+        "title": "LocalAgentCLIView",
+        "type": "object"
+      },
+      "LocalAgentDiscoveryView": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/LocalAgentCLIView"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observed_at",
+          "agents"
+        ],
+        "title": "LocalAgentDiscoveryView",
+        "type": "object"
+      },
+      "LocalGitView": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "repository_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repository Root"
+          },
+          "worktrees": {
+            "items": {
+              "$ref": "#/components/schemas/LocalGitWorktreeView"
+            },
+            "title": "Worktrees",
+            "type": "array"
+          }
+        },
+        "required": [
+          "observed_at",
+          "available",
+          "repository_root",
+          "worktrees",
+          "reason"
+        ],
+        "title": "LocalGitView",
+        "type": "object"
+      },
+      "LocalGitWorktreeView": {
+        "properties": {
+          "bare": {
+            "title": "Bare",
+            "type": "boolean"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "detached": {
+            "title": "Detached",
+            "type": "boolean"
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "branch",
+          "head",
+          "bare",
+          "detached"
+        ],
+        "title": "LocalGitWorktreeView",
+        "type": "object"
+      },
+      "LocalRepoInspectRequest": {
+        "properties": {
+          "path": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "LocalRepoInspectRequest",
+        "type": "object"
+      },
+      "LocalTerminalCreate": {
+        "properties": {
+          "cols": {
+            "default": 100,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "preset": {
+            "default": "powershell",
+            "enum": [
+              "powershell",
+              "codex",
+              "claude"
+            ],
+            "title": "Preset",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "rows": {
+            "default": 30,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "worktree": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Worktree",
+            "type": "string"
+          }
+        },
+        "required": [
+          "worktree"
+        ],
+        "title": "LocalTerminalCreate",
+        "type": "object"
+      },
+      "OmpAuthStatusView": {
+        "properties": {
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/OmpProviderView"
+            },
+            "title": "Providers",
+            "type": "array"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "installed",
+          "reachable",
+          "providers",
+          "observed_at",
+          "reason"
+        ],
+        "title": "OmpAuthStatusView",
+        "type": "object"
+      },
+      "OmpInputRequest": {
+        "properties": {
+          "value": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "OmpInputRequest",
+        "type": "object"
+      },
+      "OmpLoginRequest": {
+        "properties": {
+          "provider_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Provider Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider_id"
+        ],
+        "title": "OmpLoginRequest",
+        "type": "object"
+      },
+      "OmpLoginStateView": {
+        "properties": {
+          "authorization_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization Url"
+          },
+          "input_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Title"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "idle",
+              "pending",
+              "completed",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "provider_id",
+          "started_at",
+          "reason",
+          "authorization_url",
+          "input_title"
+        ],
+        "title": "OmpLoginStateView",
+        "type": "object"
+      },
+      "OmpModelView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "id"
+        ],
+        "title": "OmpModelView",
+        "type": "object"
+      },
+      "OmpModelsView": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmpModelView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/OmpModelView"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current",
+          "models",
+          "truncated",
+          "observed_at"
+        ],
+        "title": "OmpModelsView",
+        "type": "object"
+      },
+      "OmpProviderView": {
+        "properties": {
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "available",
+          "authenticated"
+        ],
+        "title": "OmpProviderView",
+        "type": "object"
+      },
+      "OrcaInventoryView": {
+        "properties": {
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "project_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Count"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/OrcaProjectView"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "terminal_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal Count"
+          },
+          "terminal_host_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal Host Scope"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "worktree_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worktree Count"
+          },
+          "worktrees": {
+            "items": {
+              "$ref": "#/components/schemas/OrcaWorktreeView"
+            },
+            "title": "Worktrees",
+            "type": "array"
+          }
+        },
+        "required": [
+          "installed",
+          "reachable",
+          "observed_at",
+          "projects",
+          "worktrees",
+          "project_count",
+          "worktree_count",
+          "terminal_count",
+          "terminal_host_scope",
+          "truncated",
+          "problems"
+        ],
+        "title": "OrcaInventoryView",
+        "type": "object"
+      },
+      "OrcaProjectView": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "external_id",
+          "display_name",
+          "kind"
+        ],
+        "title": "OrcaProjectView",
+        "type": "object"
+      },
+      "OrcaReaperStandaloneView": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "state": {
+            "enum": [
+              "missing",
+              "recent",
+              "stale"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "observed_at",
+          "age_seconds"
+        ],
+        "title": "OrcaReaperStandaloneView",
+        "type": "object"
+      },
+      "OrcaStatusView": {
+        "properties": {
+          "app_running": {
+            "title": "App Running",
+            "type": "boolean"
+          },
+          "graph_state": {
+            "title": "Graph State",
+            "type": "string"
+          },
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "runtime_state": {
+            "title": "Runtime State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "installed",
+          "reachable",
+          "app_running",
+          "runtime_state",
+          "graph_state",
+          "observed_at",
+          "reason"
+        ],
+        "title": "OrcaStatusView",
+        "type": "object"
+      },
+      "OrcaWorkerReaperView": {
+        "properties": {
+          "blocked_attempts": {
+            "default": 0,
+            "title": "Blocked Attempts",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "last_release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrcaWorkerReleaseView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "needs_review": {
+            "default": 0,
+            "title": "Needs Review",
+            "type": "integer"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "standalone_monitor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrcaReaperStandaloneView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watching": {
+            "items": {
+              "$ref": "#/components/schemas/OrcaWorkerWatchingView"
+            },
+            "title": "Watching",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "reachable",
+          "reason",
+          "observed_at",
+          "counts",
+          "watching",
+          "last_release"
+        ],
+        "title": "OrcaWorkerReaperView",
+        "type": "object"
+      },
+      "OrcaWorkerReleaseView": {
+        "properties": {
+          "dispatch_id": {
+            "title": "Dispatch Id",
+            "type": "string"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dispatch_id",
+          "state",
+          "observed_at"
+        ],
+        "title": "OrcaWorkerReleaseView",
+        "type": "object"
+      },
+      "OrcaWorkerWatchingView": {
+        "properties": {
+          "age_seconds": {
+            "title": "Age Seconds",
+            "type": "integer"
+          },
+          "dispatch_id": {
+            "title": "Dispatch Id",
+            "type": "string"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "eligible_in_seconds": {
+            "title": "Eligible In Seconds",
+            "type": "integer"
+          },
+          "worker_state": {
+            "title": "Worker State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dispatch_id",
+          "worker_state",
+          "age_seconds",
+          "eligible_in_seconds",
+          "eligible"
+        ],
+        "title": "OrcaWorkerWatchingView",
+        "type": "object"
+      },
+      "OrcaWorktreeView": {
+        "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "host_id": {
+            "title": "Host Id",
+            "type": "string"
+          },
+          "is_archived": {
+            "title": "Is Archived",
+            "type": "boolean"
+          },
+          "is_main_worktree": {
+            "title": "Is Main Worktree",
+            "type": "boolean"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "required": [
+          "external_id",
+          "project_id",
+          "host_id",
+          "path",
+          "display_name",
+          "branch",
+          "parent_id",
+          "is_main_worktree",
+          "is_archived"
+        ],
+        "title": "OrcaWorktreeView",
         "type": "object"
       },
       "ResourceBindingView": {
@@ -907,6 +2589,150 @@
         "title": "TaskView",
         "type": "object"
       },
+      "TerminalAccessView": {
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TerminalAccessView",
+        "type": "object"
+      },
+      "TerminalInputRequest": {
+        "properties": {
+          "data": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Data",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "TerminalInputRequest",
+        "type": "object"
+      },
+      "TerminalOutputView": {
+        "properties": {
+          "cursor": {
+            "title": "Cursor",
+            "type": "integer"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "terminal_id": {
+            "title": "Terminal Id",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "terminal_id",
+          "cursor",
+          "output",
+          "truncated",
+          "running"
+        ],
+        "title": "TerminalOutputView",
+        "type": "object"
+      },
+      "TerminalRenameRequest": {
+        "properties": {
+          "title": {
+            "maxLength": 75,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "TerminalRenameRequest",
+        "type": "object"
+      },
+      "TerminalResizeRequest": {
+        "properties": {
+          "cols": {
+            "title": "Cols",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cols",
+          "rows"
+        ],
+        "title": "TerminalResizeRequest",
+        "type": "object"
+      },
+      "TerminalView": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "preset": {
+            "title": "Preset",
+            "type": "string"
+          },
+          "process_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process Id"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "terminal_id": {
+            "title": "Terminal Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "worktree": {
+            "title": "Worktree",
+            "type": "string"
+          }
+        },
+        "required": [
+          "terminal_id",
+          "worktree",
+          "title",
+          "preset",
+          "created_at",
+          "running",
+          "process_id"
+        ],
+        "title": "TerminalView",
+        "type": "object"
+      },
       "TopicCreateRequest": {
         "properties": {
           "command_id": {
@@ -1245,6 +3071,225 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WorkHandoffAttach": {
+        "properties": {
+          "terminal_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Terminal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "terminal_id"
+        ],
+        "title": "WorkHandoffAttach",
+        "type": "object"
+      },
+      "WorkHandoffCreate": {
+        "properties": {
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "source_conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Conversation Id"
+          },
+          "source_turn_id": {
+            "anyOf": [
+              {
+                "maxLength": 90,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Turn Id"
+          },
+          "task_text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Task Text",
+            "type": "string"
+          },
+          "worktree": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Worktree",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "worktree",
+          "task_text"
+        ],
+        "title": "WorkHandoffCreate",
+        "type": "object"
+      },
+      "WorkHandoffReview": {
+        "properties": {
+          "note": {
+            "maxLength": 1000,
+            "minLength": 15,
+            "title": "Note",
+            "type": "string"
+          },
+          "terminal_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Terminal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "terminal_id",
+          "note"
+        ],
+        "title": "WorkHandoffReview",
+        "type": "object"
+      },
+      "WorkHandoffView": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "output_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Sha256"
+          },
+          "previous_terminal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Terminal Id"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "source_conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Conversation Id"
+          },
+          "source_turn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Turn Id"
+          },
+          "status": {
+            "enum": [
+              "prepared",
+              "attached",
+              "reviewed",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_text": {
+            "title": "Task Text",
+            "type": "string"
+          },
+          "terminal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal Id"
+          },
+          "terminal_lost_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal Lost At"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "worktree": {
+            "title": "Worktree",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "request_id",
+          "worktree",
+          "source_conversation_id",
+          "task_text",
+          "status",
+          "terminal_id",
+          "review_note",
+          "output_sha256",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "WorkHandoffView",
         "type": "object"
       }
     }
@@ -1798,6 +3843,60 @@
         "summary": "Health"
       }
     },
+    "/integrations/local-git": {
+      "get": {
+        "operationId": "local_git_inventory_integrations_local_git_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalGitView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Local Git Inventory"
+      }
+    },
+    "/integrations/orca/inventory": {
+      "get": {
+        "operationId": "orca_inventory_integrations_orca_inventory_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrcaInventoryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Orca Inventory"
+      }
+    },
+    "/integrations/orca/status": {
+      "get": {
+        "operationId": "orca_status_integrations_orca_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrcaStatusView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Orca Status"
+      }
+    },
     "/leases/{lease_id}": {
       "get": {
         "operationId": "get_lease_leases__lease_id__get",
@@ -1922,6 +4021,1258 @@
           }
         },
         "summary": "Claim Resource"
+      }
+    },
+    "/studio/agents": {
+      "get": {
+        "operationId": "studio_agent_discovery_studio_agents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalAgentDiscoveryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Studio Agent Discovery"
+      }
+    },
+    "/studio/chat/auth": {
+      "get": {
+        "operationId": "chat_auth_studio_chat_auth_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatProviderAuthView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Auth"
+      }
+    },
+    "/studio/chat/auth/codex/cancel": {
+      "post": {
+        "operationId": "chat_codex_cancel_login_studio_chat_auth_codex_cancel_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodexLoginStateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Codex Cancel Login"
+      }
+    },
+    "/studio/chat/auth/codex/login": {
+      "get": {
+        "operationId": "chat_codex_login_state_studio_chat_auth_codex_login_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodexLoginStateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Codex Login State"
+      },
+      "post": {
+        "operationId": "chat_codex_login_studio_chat_auth_codex_login_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodexLoginStartedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Codex Login"
+      }
+    },
+    "/studio/chat/auth/codex/models": {
+      "get": {
+        "operationId": "chat_codex_models_studio_chat_auth_codex_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodexModelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Codex Models"
+      }
+    },
+    "/studio/chat/auth/omp": {
+      "get": {
+        "operationId": "chat_omp_auth_studio_chat_auth_omp_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OmpAuthStatusView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Omp Auth"
+      }
+    },
+    "/studio/chat/auth/omp/cancel": {
+      "post": {
+        "operationId": "chat_omp_cancel_studio_chat_auth_omp_cancel_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OmpLoginStateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Omp Cancel"
+      }
+    },
+    "/studio/chat/auth/omp/code": {
+      "post": {
+        "operationId": "chat_omp_code_studio_chat_auth_omp_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OmpInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OmpLoginStateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Omp Code"
+      }
+    },
+    "/studio/chat/auth/omp/login": {
+      "get": {
+        "operationId": "chat_omp_login_state_studio_chat_auth_omp_login_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OmpLoginStateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Omp Login State"
+      },
+      "post": {
+        "operationId": "chat_omp_login_studio_chat_auth_omp_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OmpLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OmpLoginStateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Omp Login"
+      }
+    },
+    "/studio/chat/auth/omp/models": {
+      "get": {
+        "operationId": "chat_omp_models_studio_chat_auth_omp_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OmpModelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Omp Models"
+      }
+    },
+    "/studio/chat/config": {
+      "get": {
+        "operationId": "chat_config_studio_chat_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConfigView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Config"
+      },
+      "patch": {
+        "operationId": "chat_config_update_studio_chat_config_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatConfigUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConfigView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Config Update"
+      }
+    },
+    "/studio/chat/connection-check": {
+      "get": {
+        "description": "Read-only official API auth/model lookup. Never invokes inference.",
+        "operationId": "chat_connection_check_studio_chat_connection_check_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConnectionCheckView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Connection Check"
+      }
+    },
+    "/studio/chat/conversations": {
+      "get": {
+        "operationId": "chat_list_studio_chat_conversations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "worktree",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Worktree"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChatConversationView"
+                  },
+                  "title": "Response Chat List Studio Chat Conversations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat List"
+      },
+      "post": {
+        "operationId": "chat_create_studio_chat_conversations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatConversationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConversationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Create"
+      }
+    },
+    "/studio/chat/conversations/{conversation_id}": {
+      "get": {
+        "operationId": "chat_get_studio_chat_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatHistoryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Get"
+      }
+    },
+    "/studio/chat/conversations/{conversation_id}/events": {
+      "get": {
+        "operationId": "chat_events_studio_chat_conversations__conversation_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChatEventView"
+                  },
+                  "title": "Response Chat Events Studio Chat Conversations  Conversation Id  Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Events"
+      }
+    },
+    "/studio/chat/conversations/{conversation_id}/stream": {
+      "get": {
+        "operationId": "chat_stream_studio_chat_conversations__conversation_id__stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Stream"
+      }
+    },
+    "/studio/chat/conversations/{conversation_id}/turns": {
+      "post": {
+        "operationId": "chat_send_studio_chat_conversations__conversation_id__turns_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatTurnView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Send"
+      }
+    },
+    "/studio/chat/conversations/{conversation_id}/turns/{turn_id}/stop": {
+      "post": {
+        "operationId": "chat_stop_turn_studio_chat_conversations__conversation_id__turns__turn_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatTurnView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Stop Turn"
+      }
+    },
+    "/studio/chat/native/models": {
+      "get": {
+        "operationId": "native_models_studio_chat_native_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Native Models Studio Chat Native Models Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Native Models"
+      }
+    },
+    "/studio/observations/handoffs": {
+      "get": {
+        "description": "Read existing Work evidence without reconciling or changing ownership.",
+        "operationId": "observe_work_handoffs_studio_observations_handoffs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkHandoffView"
+                  },
+                  "title": "Response Observe Work Handoffs Studio Observations Handoffs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Observe Work Handoffs"
+      }
+    },
+    "/studio/orca/worker-reaper": {
+      "get": {
+        "operationId": "get_orca_worker_reaper_studio_orca_worker_reaper_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrcaWorkerReaperView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Orca Worker Reaper"
+      }
+    },
+    "/studio/orca/worker-reaper/scan": {
+      "post": {
+        "operationId": "scan_orca_worker_reaper_studio_orca_worker_reaper_scan_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrcaWorkerReaperView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Scan Orca Worker Reaper"
+      }
+    },
+    "/studio/projects/inspect": {
+      "post": {
+        "operationId": "inspect_git_project_studio_projects_inspect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalRepoInspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalGitView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inspect Git Project"
+      }
+    },
+    "/studio/terminal-access": {
+      "get": {
+        "operationId": "terminal_access_studio_terminal_access_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalAccessView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Terminal Access"
+      }
+    },
+    "/studio/terminals": {
+      "get": {
+        "operationId": "terminal_list_studio_terminals_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TerminalView"
+                  },
+                  "title": "Response Terminal List Studio Terminals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Terminal List"
+      },
+      "post": {
+        "operationId": "terminal_create_studio_terminals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalTerminalCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminal Create"
+      }
+    },
+    "/studio/terminals/{terminal_id}": {
+      "delete": {
+        "operationId": "terminal_close_studio_terminals__terminal_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal_id",
+            "required": true,
+            "schema": {
+              "title": "Terminal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminal Close"
+      },
+      "patch": {
+        "operationId": "terminal_rename_studio_terminals__terminal_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal_id",
+            "required": true,
+            "schema": {
+              "title": "Terminal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalRenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminal Rename"
+      }
+    },
+    "/studio/terminals/{terminal_id}/input": {
+      "post": {
+        "operationId": "terminal_input_studio_terminals__terminal_id__input_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal_id",
+            "required": true,
+            "schema": {
+              "title": "Terminal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminal Input"
+      }
+    },
+    "/studio/terminals/{terminal_id}/output": {
+      "get": {
+        "operationId": "terminal_output_studio_terminals__terminal_id__output_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal_id",
+            "required": true,
+            "schema": {
+              "title": "Terminal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Cursor",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalOutputView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminal Output"
+      }
+    },
+    "/studio/terminals/{terminal_id}/resize": {
+      "post": {
+        "operationId": "terminal_resize_studio_terminals__terminal_id__resize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal_id",
+            "required": true,
+            "schema": {
+              "title": "Terminal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalResizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminal Resize"
+      }
+    },
+    "/studio/work/handoffs": {
+      "get": {
+        "operationId": "list_work_handoffs_studio_work_handoffs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "worktree",
+            "required": true,
+            "schema": {
+              "title": "Worktree",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkHandoffView"
+                  },
+                  "title": "Response List Work Handoffs Studio Work Handoffs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Work Handoffs"
+      },
+      "post": {
+        "operationId": "prepare_work_handoff_studio_work_handoffs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkHandoffCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkHandoffView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prepare Work Handoff"
+      }
+    },
+    "/studio/work/handoffs/{handoff_id}/attach": {
+      "post": {
+        "operationId": "attach_work_terminal_studio_work_handoffs__handoff_id__attach_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handoff_id",
+            "required": true,
+            "schema": {
+              "title": "Handoff Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkHandoffAttach"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkHandoffView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Attach Work Terminal"
+      }
+    },
+    "/studio/work/handoffs/{handoff_id}/review": {
+      "post": {
+        "operationId": "review_work_handoff_studio_work_handoffs__handoff_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handoff_id",
+            "required": true,
+            "schema": {
+              "title": "Handoff Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkHandoffReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkHandoffView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Work Handoff"
       }
     },
     "/subscriptions/{subscription_id}/remove": {

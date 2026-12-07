@@ -1,0 +1,1031 @@
+/*
+ * RoAgent / Lavender Ink Studio design layer
+ *
+ * Prior read-only Claude Desktop CSS study informed density, component
+ * hierarchy and restrained motion timing; present lavender colors and
+ * calligraphic brush mark are original RoAgent design decisions.
+ *
+ * This is a standalone implementation, not copied Claude application CSS.
+ * Product identity, lifecycle semantics, and Runtime API are unchanged.
+ * Loaded AFTER legacy styles.css so the design can be switched/reviewed safely.
+ */
+
+:root {
+  color-scheme: light;
+  --ro-page: #fbfaff;
+  --ro-sidebar: #f5f2fc;
+  --ro-surface-1: #fffefe;
+  --ro-surface-2: #ffffff;
+  --ro-surface-3: #ffffff;
+  --ro-surface-muted: #f7f4fc;
+  --ro-hover: #eee8fa;
+  --ro-selected: #eae2f8;
+  --ro-outline: #e9e3f2;
+  --ro-outline-strong: #d6cae9;
+  --ro-ink: #221936;
+  --ro-subtle-ink: #5d546b;
+  --ro-faint-ink: #81768e;
+  --ro-brand: #7446c8;
+  --ro-brand-hover: #5e35ae;
+  --ro-brand-soft: #f0e8ff;
+  --ro-on-brand: #ffffff;
+  --ro-focus: #9069e2;
+  --ro-focus-ring: rgb(144 105 226 / 24%);
+  --ro-hero: #f4effd;
+  --ro-hero-ink: #29203e;
+  --ro-well: #f8f5fc;
+  --ro-shadow: 0 2px 2px rgb(67 36 110 / 2%), 0 9px 24px rgb(67 36 110 / 4%);
+  --ro-radius: 6px;
+  --ro-radius-lg: 9px;
+  --ro-composer-radius: 12px;
+  --ro-font-sans: "DM Sans Variable", "Inter Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ro-font-serif: "Fraunces Variable", "Newsreader Variable", Georgia, "Noto Serif SC", serif;
+  --ro-font-calligraphy: "KaiTi", "STKaiti", "Kaiti SC", "Noto Serif CJK SC", "Noto Serif SC", "Fraunces Variable", serif;
+  --ro-motion-fast: 60ms;
+  --ro-motion-base: 200ms;
+  --ro-motion-slow: 450ms;
+  --ro-ease: cubic-bezier(0, 0, .2, 1);
+
+  /* Keep RoAgent's established semantic variable interface intact. */
+  --bg: var(--ro-page);
+  --panel: var(--ro-surface-2);
+  --panel-soft: var(--ro-surface-1);
+  --sidebar: var(--ro-sidebar);
+  --border: var(--ro-outline);
+  --border-strong: var(--ro-outline-strong);
+  --text: var(--ro-ink);
+  --muted: var(--ro-subtle-ink);
+  --muted-2: var(--ro-faint-ink);
+  --accent: var(--ro-brand);
+  --accent-strong: var(--ro-brand-hover);
+  --accent-soft: var(--ro-brand-soft);
+  --azure-line: var(--ro-outline);
+  --shadow-panel: var(--ro-shadow);
+  --success: #16845b;
+  --success-soft: #edf8f3;
+  --warning: #ad6a11;
+  --warning-soft: #fff6e8;
+  --danger: #b42318;
+  --danger-soft: #fff1f0;
+}
+
+:root[data-ro-theme="dark"] {
+  color-scheme: dark;
+  --ro-page: #0b0b0b;
+  --ro-sidebar: #151515;
+  --ro-surface-1: #151515;
+  --ro-surface-2: #1a1a19;
+  --ro-surface-3: #20201f;
+  --ro-surface-muted: #20201f;
+  --ro-hover: #2c2c2a;
+  --ro-selected: #383835;
+  --ro-outline: #383835;
+  --ro-outline-strong: #52514e;
+  --ro-ink: #f0efec;
+  --ro-subtle-ink: #c3c2b7;
+  --ro-faint-ink: #a5a49a;
+  --ro-brand: #b18cf7;
+  --ro-brand-hover: #c6a6ff;
+  --ro-brand-soft: #322342;
+  --ro-on-brand: #1a132a;
+  --ro-focus: #b28de9;
+  --ro-focus-ring: rgb(178 141 233 / 28%);
+  --ro-hero: #29223b;
+  --ro-hero-ink: #f0efec;
+  --ro-well: #222221;
+  --ro-shadow: 0 2px 16px rgb(0 0 0 / 15%);
+  --success: #5aca9a;
+  --success-soft: #173328;
+  --warning: #e2b16a;
+  --warning-soft: #392c1b;
+  --danger: #ff9188;
+  --danger-soft: #401f1d;
+}
+
+/* Typography: use system substitutions, not Anthropic's bundled fonts. */
+:root {
+  font-family: var(--ro-font-sans);
+  color: var(--ro-ink);
+  background: var(--ro-page);
+  font-synthesis: none;
+}
+
+html,
+body {
+  background: var(--ro-page);
+  color: var(--ro-ink);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--ro-brand) 23%, transparent);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button,
+button:hover,
+input,
+select,
+summary,
+textarea {
+  transition-duration: var(--ro-motion-base);
+  transition-timing-function: var(--ro-ease);
+}
+
+button {
+  min-height: 36px;
+  border-color: var(--ro-brand);
+  border-radius: var(--ro-radius);
+  background: var(--ro-brand);
+  color: var(--ro-on-brand);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--ro-brand-hover);
+  background: var(--ro-brand-hover);
+  color: var(--ro-on-brand);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+textarea:focus-visible {
+  border-color: var(--ro-focus);
+  box-shadow: 0 0 0 3px var(--ro-focus-ring);
+  outline: none;
+}
+
+input,
+select,
+textarea {
+  border-color: var(--ro-outline-strong);
+  border-radius: var(--ro-radius);
+  background-color: var(--ro-surface-2);
+  color: var(--ro-ink);
+  min-height: 36px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ro-faint-ink);
+}
+
+select {
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ro-subtle-ink) 50%),
+    linear-gradient(135deg, var(--ro-subtle-ink) 50%, transparent 50%);
+}
+
+/* One warm hierarchy shared by the whole application shell. */
+.mission-shell {
+  grid-template-columns: 238px minmax(0, 1fr) 310px;
+  background: var(--ro-page);
+}
+
+.mission-sidebar {
+  border-right: 1px solid var(--ro-outline);
+  background: var(--ro-sidebar);
+  padding: 17px 11px 13px;
+  box-shadow: none;
+}
+
+.mission-sidebar::before,
+.mission-sidebar::after,
+.mission-topbar::after,
+.workspace-heading::before,
+.workspace-heading::after,
+.overview-hero-copy::before,
+.overview-hero-copy::after,
+.overview-system-art::before,
+.overview-system-art::after,
+.overview-card::before,
+.overview-card::after,
+.task-provision-art::before,
+.task-provision-art::after {
+  display: none;
+}
+
+.mission-brand {
+  gap: 11px;
+  min-height: 52px;
+  margin-bottom: 8px;
+  padding: 5px 9px 17px;
+  border-color: var(--ro-outline);
+}
+
+.mission-mark {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  clip-path: none;
+  border-radius: 10px;
+  background: var(--ro-brand);
+  color: var(--ro-on-brand);
+  font-size: 18px;
+  font-weight: 700;
+  font-family: Georgia, serif;
+  box-shadow: none;
+}
+
+.mission-brand strong,
+.mission-sidebar-footer strong {
+  color: var(--ro-ink);
+  font-weight: 650;
+}
+
+.mission-brand strong {
+  font-size: 17px;
+  letter-spacing: -.035em;
+}
+
+.mission-brand span,
+.mission-sidebar-footer span:last-child,
+.mission-nav-label,
+.mission-nav-copy small,
+.mission-sidebar .bilingual-en {
+  color: var(--ro-faint-ink);
+}
+
+.mission-nav {
+  gap: 4px;
+  padding: 13px 0;
+}
+
+.mission-nav-label {
+  margin: 0 9px 10px;
+  font-size: 10px;
+  letter-spacing: .08em;
+  font-weight: 650;
+}
+
+.mission-nav-item {
+  min-height: 45px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ro-subtle-ink);
+  font-weight: 520;
+  box-shadow: none;
+}
+
+.mission-nav-item:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ro-hover);
+  color: var(--ro-ink);
+  transform: none;
+}
+
+.mission-nav-item.active,
+.mission-nav-item.active:hover:not(:disabled) {
+  border-color: var(--ro-outline);
+  background: var(--ro-selected);
+  color: var(--ro-ink);
+  box-shadow: none;
+}
+
+.mission-nav-item.active .mission-nav-copy small,
+.mission-nav-item.active .bilingual-en {
+  color: var(--ro-faint-ink);
+}
+
+.mission-nav-icon {
+  color: var(--ro-faint-ink);
+  border-radius: 7px;
+}
+
+.mission-nav-item.active .mission-nav-icon {
+  background: var(--ro-surface-2);
+  color: var(--ro-brand);
+}
+
+.mission-nav-copy strong {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.mission-sidebar-footer {
+  border-color: var(--ro-outline);
+  padding: 15px 11px 6px;
+}
+
+.runtime-dot {
+  border-color: var(--ro-sidebar);
+  box-shadow: 0 0 0 1px var(--ro-outline-strong);
+}
+
+.mission-workspace {
+  background: var(--ro-page);
+}
+
+.mission-topbar {
+  min-height: 62px;
+  padding: 10px 25px;
+  border-bottom: 1px solid var(--ro-outline);
+  background: color-mix(in srgb, var(--ro-page) 94%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(14px);
+}
+
+.mission-topbar p,
+.mission-inspector-header p {
+  color: var(--ro-faint-ink);
+  font-weight: 550;
+  letter-spacing: .055em;
+}
+
+.mission-topbar h1 {
+  color: var(--ro-ink);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.028em;
+}
+
+.mission-topbar-actions {
+  gap: 9px;
+}
+
+.appearance-toggle,
+.runtime-refresh-button {
+  min-height: 33px;
+  border: 1px solid var(--ro-outline-strong);
+  border-radius: var(--ro-radius);
+  background: var(--ro-surface-2);
+  color: var(--ro-subtle-ink);
+  box-shadow: none;
+  font-weight: 580;
+}
+
+.appearance-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 33px;
+  flex: 0 0 34px;
+  padding: 0;
+}
+
+.appearance-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+
+.appearance-toggle:hover:not(:disabled),
+.runtime-refresh-button:hover:not(:disabled) {
+  border-color: var(--ro-outline-strong);
+  background: var(--ro-hover);
+  color: var(--ro-ink);
+}
+
+.runtime-chip {
+  height: 33px;
+  border: 1px solid var(--ro-outline);
+  border-radius: var(--ro-radius);
+  background: var(--ro-surface-1);
+  color: var(--ro-subtle-ink);
+  font-weight: 550;
+}
+
+.runtime-chip.ready {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--ro-outline));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.runtime-chip.down {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--ro-outline));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.mission-canvas {
+  max-width: 1140px;
+  padding-top: 24px;
+}
+
+.mission-inspector {
+  border-left: 1px solid var(--ro-outline);
+  background: var(--ro-surface-1);
+}
+
+.mission-inspector-header {
+  min-height: 62px;
+  border-color: var(--ro-outline);
+  background: color-mix(in srgb, var(--ro-surface-1) 96%, transparent);
+}
+
+.mission-inspector-header h2 {
+  color: var(--ro-ink);
+  font-weight: 650;
+}
+
+.mission-inspector-header > span,
+.inspector-section-title,
+.inspector-section-title code {
+  color: var(--ro-faint-ink);
+}
+
+.mission-inspector pre {
+  border-color: var(--ro-outline);
+  border-radius: 8px;
+  background: var(--ro-surface-2);
+  color: var(--ro-subtle-ink);
+}
+
+.inspector-empty,
+.inspector-footnote {
+  border-color: var(--ro-outline);
+  background: var(--ro-surface-muted);
+  color: var(--ro-subtle-ink);
+}
+
+.inspector-empty strong {
+  color: var(--ro-ink);
+}
+
+.workspace-stack,
+.workspace-goals,
+.workspace-tasks,
+.workspace-artifacts,
+.workspace-channels,
+.workspace-events {
+  --workspace-accent: var(--ro-brand);
+  --workspace-accent-soft: var(--ro-brand-soft);
+}
+
+.workspace-kicker,
+.surface-eyebrow {
+  color: var(--ro-brand);
+  font-weight: 680;
+  letter-spacing: .095em;
+}
+
+.workspace-hero h2,
+.workspace-heading h2 {
+  color: var(--ro-ink);
+  font-weight: 650;
+  letter-spacing: -.045em;
+}
+
+.workspace-hero h2 {
+  font-size: clamp(27px, 3.6vw, 40px);
+}
+
+.workspace-hero p:last-child,
+.workspace-heading > div > p:last-child {
+  color: var(--ro-subtle-ink);
+}
+
+/* Editorial introduction replaces the blue blueprint block. */
+.overview-hero {
+  gap: 14px;
+}
+
+.overview-hero-copy {
+  min-height: 278px;
+  padding: 34px 34px;
+  border: 1px solid var(--ro-outline);
+  border-radius: var(--ro-composer-radius);
+  background: var(--ro-hero);
+  box-shadow: var(--ro-shadow);
+}
+
+.overview-hero-copy h2 {
+  color: var(--ro-hero-ink);
+  font-size: clamp(31px, 3.4vw, 43px);
+  font-weight: 620;
+  letter-spacing: -.045em;
+  line-height: 1.18;
+}
+
+.overview-hero-copy .workspace-kicker {
+  color: var(--ro-brand);
+  letter-spacing: .08em;
+}
+
+.overview-hero-copy > p:last-child,
+.overview-hero-copy .copy-en-line,
+.overview-title-en {
+  color: var(--ro-subtle-ink);
+}
+
+.overview-title-en {
+  font-size: .38em;
+  font-weight: 500;
+  letter-spacing: -.012em;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.overview-system-art {
+  min-height: 278px;
+  border: 1px solid var(--ro-outline);
+  border-radius: var(--ro-composer-radius);
+  background: var(--ro-surface-2);
+  box-shadow: var(--ro-shadow);
+}
+
+.overview-system-axis {
+  background: var(--ro-outline-strong);
+  opacity: .4;
+}
+
+.overview-system-core {
+  width: 76px;
+  height: 76px;
+  border: 1px solid var(--ro-brand);
+  border-radius: 14px;
+  background: var(--ro-brand);
+  color: var(--ro-on-brand);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--ro-brand) 14%, transparent);
+}
+
+.overview-system-core small {
+  color: var(--ro-on-brand);
+  opacity: .76;
+}
+
+.overview-system-node {
+  border-color: var(--ro-outline);
+  border-radius: var(--ro-radius);
+  background: var(--ro-surface-1);
+  color: var(--ro-subtle-ink);
+  box-shadow: none;
+}
+
+.overview-grid {
+  gap: 13px;
+}
+
+.overview-card {
+  min-height: 182px;
+  border-color: var(--ro-outline);
+  border-radius: var(--ro-radius-lg);
+  background: var(--ro-surface-2);
+  color: var(--ro-ink);
+  box-shadow: var(--ro-shadow);
+}
+
+.overview-card:nth-child(1),
+.overview-card:nth-child(2),
+.overview-card:nth-child(3),
+.overview-card:nth-child(4) {
+  --card-accent: var(--ro-brand);
+}
+
+.overview-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--ro-outline-strong);
+  background: var(--ro-surface-2);
+  color: var(--ro-ink);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ro-ink) 7%, transparent);
+}
+
+.overview-card-glyph {
+  border-color: var(--ro-outline);
+  border-radius: 9px;
+  background: var(--ro-brand-soft);
+  color: var(--ro-brand);
+}
+
+.overview-card-index,
+.overview-card-link {
+  color: var(--ro-brand);
+}
+
+.overview-card strong {
+  font-weight: 640;
+}
+
+.overview-card p {
+  color: var(--ro-subtle-ink);
+}
+
+.workspace-heading {
+  min-height: 106px;
+  padding: 21px 24px;
+  border: 1px solid var(--ro-outline);
+  border-radius: var(--ro-composer-radius);
+  background: var(--ro-surface-2);
+  box-shadow: var(--ro-shadow);
+}
+
+.workspace-heading h2 {
+  color: var(--ro-ink);
+  font-size: 30px;
+  font-weight: 650;
+}
+
+.surface-card,
+.entity-sheet,
+.task-provision-card,
+.event-card {
+  border: 1px solid var(--ro-outline);
+  border-radius: var(--ro-radius-lg);
+  background: var(--ro-surface-2);
+  color: var(--ro-ink);
+  box-shadow: var(--ro-shadow);
+}
+
+.workspace-goals .surface-card,
+.workspace-goals .entity-sheet,
+.workspace-tasks .surface-card,
+.workspace-tasks .entity-sheet,
+.workspace-artifacts .surface-card,
+.workspace-artifacts .entity-sheet,
+.workspace-channels .surface-card,
+.workspace-channels .entity-sheet,
+.workspace-events .surface-card,
+.workspace-events .event-card {
+  border-top: 1px solid var(--ro-outline);
+}
+
+.task-provision-card {
+  border-color: var(--ro-outline);
+  box-shadow: var(--ro-shadow);
+}
+
+.task-provision-art {
+  background: var(--ro-hero);
+  color: var(--ro-ink);
+}
+
+.task-provision-index,
+.task-provision-art-copy,
+.task-provision-art-copy i {
+  color: var(--ro-subtle-ink);
+}
+
+.task-provision-orbit {
+  border-color: var(--ro-outline-strong);
+  box-shadow: none;
+}
+
+.task-provision-orbit::before {
+  border-color: var(--ro-outline-strong);
+}
+
+.task-provision-orbit::after {
+  background: var(--ro-outline-strong);
+}
+
+.orbit-core {
+  border-color: var(--ro-brand);
+  border-radius: var(--ro-radius-lg);
+  background: var(--ro-brand);
+  color: var(--ro-on-brand);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--ro-brand) 16%, transparent);
+}
+
+.orbit-node {
+  border-color: var(--ro-outline);
+  background: var(--ro-surface-2);
+  color: var(--ro-subtle-ink);
+}
+
+.task-provision-body {
+  background: var(--ro-surface-2);
+}
+
+.task-provision-heading,
+.entity-sheet-header {
+  border-color: var(--ro-outline);
+}
+
+.task-provision-heading h3,
+.surface-card-header h3,
+.entity-sheet-header h3,
+.section-heading h3,
+.section-heading h4 {
+  color: var(--ro-ink);
+  font-weight: 650;
+}
+
+.runtime-owned-chip,
+.runtime-assignment,
+.provision-advanced,
+.task-outcome-card,
+.task-evidence-summary,
+.task-worktree-binding,
+.fact-card {
+  border-color: var(--ro-outline);
+  border-radius: var(--ro-radius);
+  background: var(--ro-surface-muted);
+  color: var(--ro-subtle-ink);
+}
+
+.runtime-owned-chip small,
+.task-evidence-description span,
+.task-evidence-meta,
+.task-outcome-empty span,
+.runtime-assignment > div > span,
+.task-provision-form > label > span,
+.provision-advanced label > span {
+  color: var(--ro-faint-ink);
+}
+
+.provision-advanced summary,
+.agent-recovery-card > strong {
+  color: var(--ro-subtle-ink);
+}
+
+.provision-primary-action,
+.provision-primary-action:hover:not(:disabled) {
+  border-color: var(--ro-brand);
+  background: var(--ro-brand);
+  color: var(--ro-on-brand);
+}
+
+.provision-primary-action:hover:not(:disabled) {
+  border-color: var(--ro-brand-hover);
+  background: var(--ro-brand-hover);
+}
+
+.entity-sheet-header {
+  background: var(--ro-surface-1);
+}
+
+.entity-id,
+.entity-meta code,
+.entity-meta span,
+.event-meta code,
+.count-badge {
+  border-color: var(--ro-outline);
+  border-radius: var(--ro-radius);
+  background: var(--ro-surface-muted);
+  color: var(--ro-faint-ink);
+}
+
+.entity-list {
+  border-color: var(--ro-outline);
+}
+
+.entity-list li,
+.task-feedback-list li {
+  border-color: var(--ro-outline);
+  background: var(--ro-surface-2);
+}
+
+.metric-row,
+.task-provision-heading,
+.separated-form {
+  border-color: var(--ro-outline);
+}
+
+.principle-card blockquote {
+  color: var(--ro-ink);
+  font-weight: 600;
+}
+
+/* Inventory and operating controls stay legible and conservative. */
+.inventory-row {
+  border-color: var(--ro-outline);
+  border-radius: var(--ro-radius);
+  background: var(--ro-surface-1);
+  color: var(--ro-ink);
+}
+
+.inventory-row:hover:not(:disabled) {
+  border-color: var(--ro-outline-strong);
+  background: var(--ro-hover);
+  color: var(--ro-ink);
+}
+
+.inventory-row.selected,
+.inventory-row.selected:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ro-brand) 35%, var(--ro-outline));
+  background: var(--ro-brand-soft);
+  box-shadow: inset 2px 0 0 var(--ro-brand);
+  color: var(--ro-ink);
+}
+
+.inventory-arrow,
+.advanced-lookup[open] summary,
+.text-button {
+  color: var(--ro-brand);
+}
+
+.text-button:hover:not(:disabled) {
+  background: var(--ro-brand-soft);
+  color: var(--ro-brand-hover);
+}
+
+.empty-state {
+  border-color: var(--ro-outline-strong);
+  border-radius: var(--ro-radius-lg);
+  background: var(--ro-surface-muted);
+}
+
+.empty-state-mark {
+  border-color: var(--ro-outline);
+  border-radius: var(--ro-radius-lg);
+  background: var(--ro-brand-soft);
+  color: var(--ro-brand);
+  box-shadow: none;
+}
+
+.empty-state strong {
+  color: var(--ro-ink);
+}
+
+.status-pill {
+  border-color: var(--ro-outline);
+  border-radius: var(--ro-radius);
+  background: var(--ro-surface-muted);
+  color: var(--ro-subtle-ink);
+}
+
+.status-pill.state-pending,
+.status-pill.neutral {
+  border-color: var(--ro-outline);
+  background: var(--ro-surface-muted);
+  color: var(--ro-subtle-ink);
+}
+
+.status-pill.state-running {
+  border-color: color-mix(in srgb, var(--ro-focus) 28%, var(--ro-outline));
+  background: color-mix(in srgb, var(--ro-focus) 13%, var(--ro-surface-2));
+  color: var(--ro-focus);
+}
+
+.status-pill.state-cancelled {
+  border-color: var(--ro-outline-strong);
+  background: var(--ro-hover);
+  color: var(--ro-subtle-ink);
+}
+
+.status-pill.state-cancelling {
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--ro-outline));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.status-pill.state-succeeded,
+.status-pill.success {
+  border-color: color-mix(in srgb, var(--success) 32%, var(--ro-outline));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.status-pill.state-failed,
+.status-pill.unavailable {
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--ro-outline));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.info-banner {
+  border-color: var(--ro-outline);
+  background: var(--ro-surface-muted);
+  color: var(--ro-subtle-ink);
+}
+
+.error-banner,
+.task-outcome-error {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--ro-outline));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.provision-warning,
+.recovery-card {
+  border-color: color-mix(in srgb, var(--warning) 38%, var(--ro-outline));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.provision-warning span,
+.recovery-card p,
+.recovery-card label > span,
+.check-row,
+.agent-recovery-card code,
+.agent-recovery-card > strong {
+  color: var(--warning);
+}
+
+.task-evidence-description,
+.task-evidence-description span,
+.task-evidence-summary span,
+.task-outcome-empty,
+.task-outcome-empty span {
+  color: var(--ro-subtle-ink);
+}
+
+.task-evidence-meta,
+.binding-identities code {
+  color: var(--ro-faint-ink);
+}
+
+.button-secondary,
+.agent-recovery-action {
+  border-color: var(--ro-outline-strong);
+  background: var(--ro-surface-2);
+  color: var(--ro-ink);
+}
+
+.button-secondary:hover:not(:disabled),
+.agent-recovery-action:hover:not(:disabled) {
+  border-color: var(--ro-outline-strong);
+  background: var(--ro-hover);
+  color: var(--ro-ink);
+}
+
+.button-secondary.button-caution,
+.agent-recovery-action.button-caution {
+  border-color: color-mix(in srgb, var(--warning) 40%, var(--ro-outline));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.button-secondary.button-caution:hover:not(:disabled) {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.button-danger,
+.button-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--ro-surface-2);
+}
+
+.task-outcome-json pre,
+.task-feedback-payload pre,
+.task-evidence-json pre {
+  border-color: var(--ro-outline);
+  background: var(--ro-well);
+  color: var(--ro-subtle-ink);
+}
+
+.task-feedback-list p,
+.task-worktree-binding strong,
+.task-evidence-summary strong,
+.fact-card code,
+.task-outcome-heading h4 {
+  color: var(--ro-ink);
+}
+
+.event-timeline::before {
+  background: var(--ro-outline-strong);
+}
+
+.event-dot {
+  border-color: var(--ro-surface-2);
+  background: var(--ro-brand);
+  box-shadow: 0 0 0 1px var(--ro-outline-strong);
+}
+
+.event-card {
+  background: var(--ro-surface-2);
+}
+
+/* Preserve the existing responsive breakpoint behavior. */
+@media (max-width: 1240px) {
+  .mission-shell {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .mission-shell {
+    display: block;
+  }
+  .mission-sidebar {
+    padding: 8px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--ro-outline);
+  }
+  .mission-topbar {
+    min-height: 58px;
+    padding: 9px 14px;
+  }
+  .mission-canvas {
+    padding: 18px 14px 48px;
+  }
+  .overview-hero-copy {
+    min-height: 0;
+    padding: 23px 21px;
+  }
+  .overview-card {
+    min-height: 135px;
+  }
+  .appearance-toggle {
+    width: 42px;
+    min-height: 42px;
+    flex-basis: 42px;
+  }
+}
+
+/* Explicit and automatic reduced-motion behavior is inherited from base CSS. */

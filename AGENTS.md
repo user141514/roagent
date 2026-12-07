@@ -7,6 +7,10 @@
 - `docs/IMPLEMENTATION_PLAN.md` defines the current implementation order.
 - Reference repositories under `references/frontend/` are read-only study material and are not part of product source.
 
+## Current Chat entry
+
+Read `docs/API_CHAT_V1_20261017.md` before changing Chat. The user-facing entry is one API-driven Chat with workspace selection and an explicit Sub toggle. Do not restore multiple engine pickers or treat saved credentials as verified inference. Historical provider records remain readable; new UI sends use `api_agent` and the RoAgent-owned tool loop.
+
 ## Core invariant
 
 > Runtime Core is the only acceptance authority for lifecycle, resource ownership, command effects, and durable Task state.
@@ -25,6 +29,10 @@ UI, FastAPI, agent adapters, watchdogs and external processes may request or obs
 8. Current-state projections may be rebuilt; the event ledger records why transitions happened.
 9. FastAPI is an adapter only. `runtime_core` must not import FastAPI.
 10. Do not add Redis, NATS, Zenoh, Rust sidecars, a workflow DSL, or a distributed coordinator without evidence that the local kernel requires them.
+
+For Settings/UX work, read `docs/SETTINGS_CENTER_REDESIGN_20261016.md` first. Keep detailed lifecycle, authentication and API behavior in this agent-facing document, not the ordinary Settings screen. Only show controls, clear states, real errors, and necessary confirmations.
+
+For the read-only observation console, `docs/OBSERVATION_CONSOLE_V1_20261016.md` supersedes the previous seven-section Advanced Console UI. The only visible sections are Timeline, Facts, and event-based Graph. Studio owns user execution; observer queries cannot issue commands, forge evidence, or treat Chat replies/terminal existence as Runtime Task completion.
 
 ## Mandatory audit checkpoints
 

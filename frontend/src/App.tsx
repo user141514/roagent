@@ -1,5 +1,4 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { ListTodo, Package, RadioTower, Target } from "lucide-react";
 
 import {
   AgentRecoverySelectionError,
@@ -9,6 +8,10 @@ import {
 } from "./agent-recovery";
 import { BilingualLabel } from "./components/bilingual-label";
 import { MissionShell, type WorkspaceKey } from "./components/mission-shell";
+import { ConsoleOverview } from "./components/console-overview";
+import { StudioShell } from "./components/studio-shell";
+import { ObservationConsole } from "./components/observation-console";
+import { OrchestrationWorkbench } from "./components/orchestration-workbench";
 import { monitorRuntimeHealth, runtimeHealthState } from "./runtime-health";
 import {
   createRuntimeInventoryRefreshCoordinator,
@@ -36,7 +39,6 @@ import {
   eventCopy,
   goalCopy,
   inspectorCopy,
-  overviewCopy,
   shellCopy,
   taskCopy,
   taskStateCopy,
@@ -173,6 +175,7 @@ export function App() {
   const [health, setHealth] = useState<unknown>({ status: "loading" });
   const currentHealthState = runtimeHealthState(health);
   const [activeView, setActiveView] = useState<WorkspaceKey>("overview");
+  const [showAdvancedConsole, setShowAdvancedConsole] = useState(false);
   const activeViewRef = useRef<WorkspaceKey>("overview");
   activeViewRef.current = activeView;
   const [agents, setAgents] = useState<AgentView[]>([]);
@@ -1582,8 +1585,10 @@ export function App() {
           ? task
             ? { task, worktree: taskWorktree }
             : null
-          : activeView === "artifacts"
-            ? artifact ?? artifactMutation ?? taskArtifacts
+          : activeView === "workbench"
+            ? { knownWorktrees, activeClaims: knownWorktrees.filter((item) => item.active_task_id) }
+            : activeView === "artifacts"
+              ? artifact ?? artifactMutation ?? taskArtifacts
             : activeView === "channels"
               ? topic ?? topicMutation ?? {
                   deadline,
@@ -1595,8 +1600,26 @@ export function App() {
 
   const inspectorHint = inspectorCopy.hints[activeView];
 
-  return (
+  // The advanced console is now an evidence-only observer. Keep legacy
+  // command handlers untouched during the first real-task acceptance cycle.
+  if (showAdvancedConsole) {
+    return <ObservationConsole onExit={() => setShowAdvancedConsole(false)} />;
+  }
+
+  return !showAdvancedConsole ? (
+    <StudioShell
+      health={health}
+      agents={agents}
+      goals={goals}
+      knownWorktrees={knownWorktrees}
+      onOpenConsole={(view) => {
+        setActiveView(view);
+        setShowAdvancedConsole(true);
+      }}
+    />
+  ) : (
     <MissionShell
+      onExitStudio={() => setShowAdvancedConsole(false)}
       activeView={activeView}
       health={health}
       inspector={
@@ -1636,175 +1659,29 @@ export function App() {
       isRefreshing={isRefreshingRuntimeProjection}
     >
       {inventoryError ? <div className="error-banner">{inventoryError}</div> : null}
+      {activeView === "workbench" ? (
+        <OrchestrationWorkbench
+          worktrees={knownWorktrees}
+          agents={agents}
+          tasks={tasks}
+          worktreeError={knownWorktreeError}
+          runtimeReady={healthReady && agentInventoryFresh && !knownWorktreeError && !inventoryError}
+          onOpenTasks={() => setActiveView("tasks")}
+        />
+      ) : null}
       {activeView === "overview" ? (
-        <div className="workspace-stack workspace-overview">
-          <div className="overview-hero">
-            <div className="workspace-hero overview-hero-copy">
-              <p className="workspace-kicker">
-                <BilingualLabel copy={overviewCopy.kicker} compact />
-              </p>
-              <h2>
-                <span className="overview-headline-line">{overviewCopy.title.zhLead}</span>
-                <span className="overview-headline-line">{overviewCopy.title.zhTail}</span>
-                <span className="overview-title-en">{overviewCopy.title.en}</span>
-              </h2>
-              <p>
-                {overviewCopy.description.zh}
-                <span className="copy-en-line">{overviewCopy.description.en}</span>
-              </p>
-            </div>
-            <div className="overview-system-art" aria-hidden="true">
-              <div className="overview-system-core">
-                <span>R</span>
-                <small>RUNTIME</small>
-              </div>
-              <span className="overview-system-node node-a">GOAL</span>
-              <span className="overview-system-node node-b">TASK</span>
-              <span className="overview-system-node node-c">CHANNEL</span>
-              <span className="overview-system-node node-d">ARTIFACT</span>
-              <span className="overview-system-axis axis-x" />
-              <span className="overview-system-axis axis-y" />
-            </div>
-          </div>
-
-          <div className="overview-grid">
-            <button
-              className="overview-card"
-              onClick={() => setActiveView("goals")}
-              type="button"
-            >
-              <span className="overview-card-index">01</span>
-              <span className="overview-card-glyph" aria-hidden="true"><Target size={20} strokeWidth={1.65} /></span>
-              <strong>
-                <BilingualLabel copy={overviewCopy.cards.goals.title} />
-              </strong>
-              <p>
-                {overviewCopy.cards.goals.description.zh}
-                <span className="copy-en-line">
-                  {overviewCopy.cards.goals.description.en}
-                </span>
-              </p>
-              <span className="overview-card-link">
-                {overviewCopy.open.zh} / {overviewCopy.open.en} →
-              </span>
-            </button>
-            <button
-              className="overview-card"
-              onClick={() => setActiveView("tasks")}
-              type="button"
-            >
-              <span className="overview-card-index">02</span>
-              <span className="overview-card-glyph" aria-hidden="true"><ListTodo size={20} strokeWidth={1.65} /></span>
-              <strong>
-                <BilingualLabel copy={overviewCopy.cards.tasks.title} />
-              </strong>
-              <p>
-                {overviewCopy.cards.tasks.description.zh}
-                <span className="copy-en-line">
-                  {overviewCopy.cards.tasks.description.en}
-                </span>
-              </p>
-              <span className="overview-card-link">
-                {overviewCopy.open.zh} / {overviewCopy.open.en} →
-              </span>
-            </button>
-            <button
-              className="overview-card"
-              onClick={() => setActiveView("channels")}
-              type="button"
-            >
-              <span className="overview-card-index">03</span>
-              <span className="overview-card-glyph" aria-hidden="true"><RadioTower size={20} strokeWidth={1.65} /></span>
-              <strong>
-                <BilingualLabel copy={overviewCopy.cards.channels.title} />
-              </strong>
-              <p>
-                {overviewCopy.cards.channels.description.zh}
-                <span className="copy-en-line">
-                  {overviewCopy.cards.channels.description.en}
-                </span>
-              </p>
-              <span className="overview-card-link">
-                {overviewCopy.open.zh} / {overviewCopy.open.en} →
-              </span>
-            </button>
-            <button
-              className="overview-card"
-              onClick={() => setActiveView("artifacts")}
-              type="button"
-            >
-              <span className="overview-card-index">04</span>
-              <span className="overview-card-glyph" aria-hidden="true"><Package size={20} strokeWidth={1.65} /></span>
-              <strong>
-                <BilingualLabel copy={overviewCopy.cards.artifacts.title} />
-              </strong>
-              <p>
-                {overviewCopy.cards.artifacts.description.zh}
-                <span className="copy-en-line">
-                  {overviewCopy.cards.artifacts.description.en}
-                </span>
-              </p>
-              <span className="overview-card-link">
-                {overviewCopy.open.zh} / {overviewCopy.open.en} →
-              </span>
-            </button>
-          </div>
-
-          <div className="workspace-grid two-up">
-            <article className="surface-card">
-              <div className="surface-card-header">
-                <div>
-                  <span className="surface-eyebrow">
-                    <BilingualLabel copy={overviewCopy.runtime} compact />
-                  </span>
-                  <h3>
-                    <BilingualLabel copy={overviewCopy.localDaemon} />
-                  </h3>
-                </div>
-                <span className={healthReady ? "status-pill success" : currentHealthState === "unavailable" ? "status-pill unavailable" : "status-pill neutral"}>
-                  <BilingualLabel
-                    compact
-                    copy={healthReady ? shellCopy.ready : currentHealthState === "unavailable" ? shellCopy.unavailable : shellCopy.checkingRuntime}
-                  />
-                </span>
-              </div>
-              <div className="metric-row">
-                <span>
-                  <BilingualLabel copy={overviewCopy.authority} compact />
-                </span>
-                <strong>Runtime Core</strong>
-              </div>
-              <div className="metric-row">
-                <span>
-                  <BilingualLabel copy={overviewCopy.schema} compact />
-                </span>
-                <strong>
-                  {health && typeof health === "object" && "schema_version" in health
-                    ? String((health as { schema_version?: unknown }).schema_version ?? "—")
-                    : "—"}
-                </strong>
-              </div>
-            </article>
-
-            <article className="surface-card principle-card">
-              <span className="surface-eyebrow">
-                <BilingualLabel copy={overviewCopy.principle} compact />
-              </span>
-              <blockquote>
-                {overviewCopy.principleQuote.zh}
-                <span className="copy-en-line">
-                  {overviewCopy.principleQuote.en}
-                </span>
-              </blockquote>
-              <p>
-                {overviewCopy.principleDescription.zh}
-                <span className="copy-en-line">
-                  {overviewCopy.principleDescription.en}
-                </span>
-              </p>
-            </article>
-          </div>
-        </div>
+        <ConsoleOverview
+          runtimeState={currentHealthState}
+          metrics={{
+            tasks: healthReady && !inventoryError ? tasks.length : null,
+            running: healthReady && !inventoryError
+              ? tasks.filter((item) => ["running", "queued", "cancelling"].includes(item.state)).length : null,
+            claimedWorktrees: healthReady && !knownWorktreeError
+              ? knownWorktrees.filter((item) => item.active_task_id).length : null,
+            activeAgents: healthReady && agentInventoryFresh ? activeAgents.length : null,
+          }}
+          onNavigate={setActiveView}
+        />
       ) : null}
 
       {activeView === "goals" ? (

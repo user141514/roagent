@@ -1,0 +1,68 @@
+/* Native execution stays inside Chat. Tokens come from the existing Studio theme. */
+.native-agent-controls { display:grid; gap:12px; padding:14px 18px; border-top:1px solid var(--ro-outline); }
+.native-agent-controls > label:first-child { display:flex; align-items:center; gap:12px; min-width:0; font-size:12px; }
+.native-agent-controls select { flex:1; min-width:0; max-width:440px; min-height:34px; padding:5px 10px; color:var(--ro-ink); background:var(--ro-surface-2); border:1px solid var(--ro-outline); border-radius:7px; font-size:12px; }
+.native-agent-permission { display:flex; align-items:flex-start; gap:9px; font-size:12px; color:var(--ro-ink); }
+.native-agent-permission input { width:15px; height:15px; margin:3px 0 0; flex:0 0 auto; accent-color:var(--ro-brand); }
+.native-agent-permission small { display:block; margin-top:3px; font-size:10.5px; color:var(--ro-subtle-ink); line-height:1.5; }
+.native-agent-controls > p { margin:0; font-size:10.5px; color:var(--ro-faint-ink); line-height:1.5; }
+.native-chat-account-note { padding:12px; font-size:12px; color:var(--ro-subtle-ink); background:var(--ro-surface-muted); border-radius:8px; margin-top:12px; }
+.native-chat-account-note button { margin-left:10px; font-size:11px; }
+.native-chat-activity { margin:0 0 17px; border:1px solid var(--ro-outline); border-radius:10px; background:var(--ro-surface-2); overflow:hidden; min-width:0; }
+.native-chat-activity > header { display:flex; align-items:center; gap:8px; padding:10px 13px; color:var(--ro-subtle-ink); font-size:11px; }
+.native-chat-activity > header strong { font-size:12px; color:var(--ro-ink); font-weight:600; }
+.native-chat-activity > header > span { margin-left:auto; font-size:10px; }
+.native-tool-list { display:grid; }
+.native-tool { border-top:1px solid var(--ro-outline); min-width:0; }
+.native-tool > summary,.native-child > summary { display:flex; align-items:center; gap:8px; list-style:none; cursor:pointer; padding:10px 13px; font-size:11px; color:var(--ro-subtle-ink); }
+.native-tool > summary::-webkit-details-marker,.native-child > summary::-webkit-details-marker { display:none; }
+.native-tool > summary::after,.native-child > summary::after { content:'⌄'; flex:0 0 auto; color:var(--ro-faint-ink); }
+.native-tool[open] > summary::after,.native-child[open] > summary::after { transform:rotate(180deg); }
+.native-tool > summary strong,.native-child > summary strong { color:var(--ro-ink); font-weight:570; }
+.native-tool > summary > span:last-of-type,.native-child > summary > span:last-of-type { margin-left:auto; white-space:nowrap; font-size:10px; }
+.native-tool > summary:hover,.native-child > summary:hover { background:var(--ro-surface-muted); }
+.native-tool.running > summary > svg { color:var(--ro-brand); }
+.native-tool.completed > summary > svg { color:var(--success); }
+.native-tool.failed > summary > svg { color:var(--danger); }
+.native-tool-target { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:42%; color:var(--ro-faint-ink); font-size:10px; }
+.native-tool-detail { padding:0 13px 13px; font-size:11px; line-height:1.6; color:var(--ro-subtle-ink); min-width:0; }
+.native-tool-detail > p { margin:4px 0 8px; }
+.native-tool-detail > small { display:block; color:var(--ro-faint-ink); font-size:9.5px; overflow-wrap:anywhere; }
+.native-tool-detail pre { margin:8px 0; max-height:280px; overflow:auto; padding:10px; background:var(--ro-surface-muted); border-radius:6px; font-size:10.5px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.native-evidence-table { max-width:100%; overflow:auto; margin:8px 0; }
+.native-evidence-table table { width:100%; border-collapse:collapse; white-space:nowrap; font-size:10.5px; }
+.native-evidence-table th,.native-evidence-table td { text-align:left; padding:6px 8px; border:1px solid var(--ro-outline); }
+.native-evidence-table th { color:var(--ro-ink); font-weight:600; background:var(--ro-surface-muted); }
+.native-evidence-note { margin:5px 0; font-size:10px; }
+.native-child-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:0 10px 10px; }
+.native-child { border:1px solid var(--ro-outline); border-radius:8px; min-width:0; background:var(--ro-surface-muted); }
+.native-child > summary { padding:9px; flex-wrap:wrap; }
+.native-child > small { display:block; margin:0 10px; font-size:9px; color:var(--ro-faint-ink); overflow-wrap:anywhere; }
+.native-child > p { margin:8px 10px 11px; font-size:11px; line-height:1.6; color:var(--ro-subtle-ink); white-space:pre-wrap; overflow-wrap:anywhere; }
+.native-child.failed > summary > span { color:var(--danger); }
+.native-chat-activity details > summary:focus-visible { outline:2px solid var(--ro-focus); outline-offset:-2px; }
+.studio-chat-markdown .task-list-item { list-style:none; }
+.studio-chat-markdown .task-list-item input { display:inline-block; vertical-align:middle; width:13px; margin-right:7px; }
+.native-turn-scope { display:block; margin-bottom:7px; color:var(--ro-faint-ink); font-size:10px; }
+.is-executing .studio-chat-engine-main { padding:10px 14px; gap:10px; }
+.is-executing .studio-chat-engine-kicker,.is-executing .studio-chat-engine-copy p { display:none; }
+.is-executing .studio-chat-engine-copy h2 { margin:0; font-size:14px; white-space:nowrap; }
+.is-executing .native-agent-controls { padding:9px 14px; gap:8px; }
+.is-executing .native-agent-controls > p { font-size:10px; }
+.studio-chat-live .is-executing .studio-chat-engine-switch > button { min-height:29px; padding:0 7px; font-size:10.5px; }
+.studio-chat-live .is-executing .studio-chat-engine-switch { padding:3px; }
+.studio-chat-markdown .studio-md-image-alt { color:var(--ro-faint-ink); font-size:11px; }
+.studio-chat-live .studio-chat-engine-switch { flex-wrap:wrap; }
+.studio-chat-live .studio-chat-engine-switch > button { padding-inline:8px; }
+@media(max-width:620px){
+  .native-agent-controls{padding:12px;}
+  .is-executing .studio-chat-engine-main{display:flex;flex-wrap:wrap;}
+  .is-executing .native-agent-permission small {font-size:9px;}
+  .is-executing .native-agent-controls select {font-size:11px;min-height:30px;}
+  .studio-chat-live .studio-chat-header-actions > select{max-width:105px;}
+  .studio-chat-live .studio-chat-header > label > select{max-width:140px;}
+  .native-child-grid{grid-template-columns:minmax(0,1fr);}
+  .native-chat-activity > header{flex-wrap:wrap;}
+  .native-tool-target{display:none;}
+  .native-agent-permission{font-size:11px;}
+}

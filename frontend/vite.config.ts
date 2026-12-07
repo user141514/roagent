@@ -9,6 +9,10 @@ const proxy = {
 
 const runtimeProxy = {
   "/health": proxy,
+  "/integrations/orca": proxy,
+  "/integrations/local-git": proxy,
+  "/worktrees": proxy,
+  "/studio": proxy,
   "/agents": proxy,
   "/artifacts": proxy,
   "/goals": proxy,

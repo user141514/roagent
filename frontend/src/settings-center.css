@@ -1,0 +1,633 @@
+/* RoAgent Settings — scroll-first panel based on shadcn/ui's official
+   SettingsDialog + ScrollableContent layout contract.
+   Native <dialog> retains its focus trap and Escape lifecycle.
+   Fixed header/footer; exactly ONE explicitly scrollable body. */
+.studio-settings-modal,
+.studio-provider-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--ro-outline-strong);
+  border-radius: 15px;
+  overflow: hidden;
+  color: var(--ro-ink);
+  background: var(--ro-surface-2);
+  font-family: var(--ro-font-sans);
+  box-shadow: 0 28px 85px rgb(29 22 43 / 20%), 0 6px 19px rgb(29 22 43 / 9%);
+}
+.studio-settings-modal::backdrop,
+.studio-provider-dialog::backdrop {
+  background: rgb(25 18 38 / 44%);
+  backdrop-filter: blur(2.5px);
+}
+.studio-settings-dismiss {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 33px;
+  width: 33px;
+  height: 33px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--ro-faint-ink);
+  background: transparent;
+}
+/* The global button:hover:not(:disabled) is more specific than a simple
+   class hover rule; keep utility buttons neutral in Settings. */
+.studio-settings-modal .studio-settings-dismiss:hover:not(:disabled),
+.studio-provider-dialog .studio-settings-dismiss:hover:not(:disabled) {
+  color: var(--ro-ink);
+  border-color: transparent;
+  background: var(--ro-hover);
+}
+.studio-settings-dismiss:focus-visible,
+.studio-settings-compact-link:focus-visible,
+.studio-settings-compact-footer button:focus-visible,
+.studio-settings-appearance button:focus-visible,
+.studio-provider-nav button:focus-visible,
+.studio-provider-scroll-viewport:focus-visible,
+.studio-provider-detail summary:focus-visible,
+.studio-provider-footer button:focus-visible {
+  outline: 2px solid var(--ro-focus);
+  outline-offset: 2px;
+}
+
+/* Two ordinary settings, one understated secondary action.
+   Use fixed header/footer and a single scrollable body for short viewports. */
+.studio-settings-modal.studio-settings-compact {
+  width: min(468px, calc(100vw - 24px));
+  height: min(276px, calc(100dvh - 22px));
+}
+.studio-settings-compact[open] {
+  display: grid;
+  grid-template-rows: 64px minmax(0, 1fr) 52px;
+}
+.studio-settings-compact-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 24px;
+  border-bottom: 1px solid var(--ro-outline);
+}
+.studio-settings-compact-header h2 {
+  margin: 0;
+  color: var(--ro-ink);
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+.studio-settings-compact-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px;
+}
+.studio-settings-compact .studio-settings-row,
+.studio-settings-compact .studio-settings-compact-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 76px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  color: var(--ro-ink);
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.studio-settings-compact .studio-settings-row {
+  border-bottom: 1px solid var(--ro-outline);
+}
+.studio-settings-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ro-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.studio-settings-row-label > svg {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 7px;
+  border: 1px solid var(--ro-outline);
+  border-radius: 9px;
+  color: var(--ro-subtle-ink);
+  background: var(--ro-surface-muted);
+  stroke-width: 1.8;
+}
+.studio-settings-compact .studio-settings-compact-link {
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  padding: 0 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.studio-settings-compact .studio-settings-compact-link:hover:not(:disabled) {
+  color: var(--ro-ink);
+  border-color: transparent;
+  background: var(--ro-surface-muted);
+}
+.studio-settings-compact-link > svg {
+  flex: 0 0 auto;
+  color: var(--ro-faint-ink);
+}
+.studio-settings-compact-link:hover:not(:disabled) > svg {
+  color: var(--ro-subtle-ink);
+}
+.studio-settings-appearance {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--ro-outline);
+  border-radius: 10px;
+  background: var(--ro-surface-muted);
+  flex: 0 0 auto;
+}
+.studio-settings-appearance button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ro-subtle-ink);
+  font-size: 12px;
+  font-weight: 560;
+}
+.studio-settings-appearance button.selected,
+.studio-settings-appearance button.selected:hover:not(:disabled) {
+  color: var(--ro-ink);
+  background: var(--ro-surface-2);
+  border-color: var(--ro-outline);
+  box-shadow: 0 1px 4px rgb(35 21 60 / 7%);
+}
+.studio-settings-appearance button:not(.selected):hover:not(:disabled) {
+  color: var(--ro-ink);
+  border-color: transparent;
+  background: var(--ro-hover);
+}
+.studio-settings-compact-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 24px;
+  border-top: 1px solid var(--ro-outline);
+}
+.studio-settings-compact-footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 3px;
+  color: var(--ro-faint-ink);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 11.5px;
+  font-weight: 560;
+}
+.studio-settings-compact-footer button:hover:not(:disabled) {
+  color: var(--ro-brand);
+  border-color: transparent;
+  background: transparent;
+}
+
+/* Model settings: a bounded sidebar and true three-row content layout. */
+.studio-provider-dialog {
+  width: min(764px, calc(100vw - 32px));
+  height: min(544px, calc(100dvh - 36px));
+}
+.studio-provider-layout {
+  display: grid;
+  grid-template-columns: 174px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.studio-provider-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 27px 14px 20px;
+  border-right: 1px solid var(--ro-outline);
+  background: var(--ro-sidebar);
+}
+.studio-settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 25px;
+  min-width: 0;
+}
+.studio-settings-brand-symbol {
+  display: grid;
+  place-items: center;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+  border-radius: 9px;
+  color: var(--ro-brand);
+  background: var(--ro-brand-soft);
+}
+.studio-settings-brand strong {
+  font-size: 13px;
+  font-weight: 630;
+  white-space: nowrap;
+}
+.studio-provider-nav {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-height: 0;
+}
+.studio-provider-nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 39px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  color: var(--ro-subtle-ink);
+  font-size: 12.5px;
+  font-weight: 525;
+  transition: background 140ms ease, color 140ms ease;
+}
+.studio-provider-nav button:hover:not(.selected) {
+  background: var(--ro-hover);
+  color: var(--ro-ink);
+}
+.studio-provider-nav button.selected {
+  color: var(--ro-brand);
+  background: var(--ro-selected);
+  font-weight: 660;
+}
+
+/* Grid minmax(0,1fr) is required. Without min-height:0, content's min-content
+   height can push the footer below the dialog and make overflow invisible. */
+.studio-provider-main {
+  display: grid;
+  grid-template-rows: 77px minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ro-surface-2);
+}
+.studio-provider-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+  padding: 13px 22px 13px 29px;
+  border-bottom: 1px solid var(--ro-outline);
+  background: var(--ro-surface-2);
+}
+.studio-provider-overline {
+  display: block;
+  font-size: 10px;
+  color: var(--ro-faint-ink);
+  letter-spacing: .05em;
+}
+.studio-provider-page-header h2 {
+  margin: 5px 0 0;
+  font-size: 20px;
+  font-weight: 625;
+  letter-spacing: -.028em;
+  line-height: 1.18;
+}
+
+/* Explicit, keyboard-focusable, visibly scrollable region. */
+.studio-provider-scroll-viewport {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: scroll;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: var(--ro-outline-strong) var(--ro-surface-muted);
+  background: var(--ro-surface-2);
+}
+.studio-provider-scroll-viewport::-webkit-scrollbar {
+  width: 11px;
+  background: var(--ro-surface-muted);
+}
+.studio-provider-scroll-viewport::-webkit-scrollbar-track {
+  background: var(--ro-surface-muted);
+  border-left: 1px solid var(--ro-outline);
+}
+.studio-provider-scroll-viewport::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ro-faint-ink) 48%, var(--ro-outline));
+  border: 3px solid var(--ro-surface-muted);
+  border-radius: 15px;
+  background-clip: padding-box;
+}
+.studio-provider-scroll-viewport::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ro-brand) 65%, var(--ro-outline));
+  background-clip: padding-box;
+}
+.studio-provider-scroll-inner {
+  width: 100%;
+  max-width: 570px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 27px 29px 34px;
+}
+.studio-provider-scroll-inner .studio-auth-provider-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 21px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.studio-provider-scroll-inner .studio-auth-status {
+  display: flex;
+  min-height: 43px;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--ro-outline);
+  border-radius: 10px;
+  background: var(--ro-surface-muted);
+}
+.studio-provider-scroll-inner .studio-auth-status strong {
+  font-size: 12px;
+  font-weight: 595;
+  min-width: 0;
+}
+.studio-provider-scroll-inner .studio-auth-provider-card > label,
+.studio-provider-detail > label {
+  display: grid;
+  gap: 8px;
+  color: var(--ro-subtle-ink);
+  font-size: 12px;
+  font-weight: 580;
+}
+.studio-provider-scroll-inner .studio-auth-provider-card > label input,
+.studio-provider-scroll-inner .studio-auth-provider-card > label select,
+.studio-provider-detail > label input,
+.studio-provider-detail > label select {
+  width: 100%;
+  min-width: 0;
+  min-height: 41px;
+  padding: 9px 12px;
+  border: 1px solid var(--ro-outline-strong);
+  border-radius: 9px;
+  background: var(--ro-surface-1);
+  color: var(--ro-ink);
+  font-family: var(--ro-font-sans);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.studio-provider-scroll-inner .studio-auth-provider-card > label input:focus-visible,
+.studio-provider-scroll-inner .studio-auth-provider-card > label select:focus-visible,
+.studio-provider-detail input:focus-visible,
+.studio-provider-detail select:focus-visible {
+  outline: 2px solid var(--ro-focus);
+  outline-offset: 1px;
+}
+.studio-provider-section-divider {
+  width: 100%;
+  height: 1px;
+  flex: 0 0 1px;
+  background: var(--ro-outline);
+}
+.studio-provider-scroll-inner .studio-chat-settings-buttons {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.studio-provider-scroll-inner .studio-chat-settings-buttons button {
+  min-height: 35px;
+  border-radius: 8px;
+  font-size: 12px;
+  box-shadow: none;
+}
+.studio-provider-scroll-inner .studio-auth-link {
+  min-height: 36px;
+  font-size: 12px;
+}
+
+/* Advanced connection fields live *after* standard model/key inputs and
+   are visually separated, not disguised as a second scroll container. */
+.studio-provider-detail {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding-top: 3px;
+  border-top: 1px solid var(--ro-outline);
+}
+.studio-provider-detail summary {
+  display: flex;
+  align-items: center;
+  min-height: 41px;
+  gap: 7px;
+  color: var(--ro-subtle-ink);
+  font-size: 12px;
+  font-weight: 620;
+  cursor: pointer;
+  list-style: none;
+}
+.studio-provider-detail summary::-webkit-details-marker { display: none; }
+.studio-provider-detail summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 150ms ease;
+}
+.studio-provider-detail[open] summary::before { transform: rotate(45deg); }
+.studio-provider-detail[open] {
+  display: grid;
+  gap: 15px;
+  padding-bottom: 9px;
+}
+.studio-provider-detail .studio-chat-route-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.studio-provider-detail .studio-chat-route-presets button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+/* Footer is outside the scroll viewport: Save and critical outcomes stay
+   visible at any scrollTop. No API Key is surfaced in receipt copy. */
+.studio-provider-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 66px;
+  padding: 10px 24px 10px 29px;
+  border-top: 1px solid var(--ro-outline);
+  background: var(--ro-surface-2);
+}
+.studio-provider-footer-spacer { flex: 1 1 auto; min-width: 0; }
+.studio-provider-footer-status {
+  color: var(--ro-subtle-ink);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 90px;
+  overflow-y: auto;
+}
+.studio-provider-footer-actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.studio-provider-footer-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 75px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  box-shadow: none;
+  font-size: 12px;
+}
+.studio-provider-footer-actions .studio-provider-save {
+  color: var(--ro-on-brand);
+  background: var(--ro-brand);
+  border: 1px solid var(--ro-brand);
+  font-weight: 640;
+}
+.studio-provider-footer-actions .studio-provider-save:hover:not(:disabled) {
+  background: var(--ro-brand-hover);
+}
+.studio-provider-footer-actions .studio-chat-key-delete {
+  border: 1px solid var(--ro-outline-strong);
+  background: var(--ro-surface-2);
+  color: var(--ro-subtle-ink);
+}
+.studio-provider-footer-actions .studio-chat-key-delete:hover:not(:disabled) {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+@media (max-width: 390px) {
+  .studio-settings-modal.studio-settings-compact {
+    width: calc(100vw - 16px);
+  }
+  .studio-settings-compact-header { margin-inline: 17px; }
+  .studio-settings-compact-body { padding-inline: 17px; }
+  .studio-settings-compact-footer { padding-inline: 17px; }
+  .studio-settings-row-label { gap: 8px; }
+  .studio-settings-row-label > svg {
+    flex-basis: 29px;
+    width: 29px;
+    height: 29px;
+    padding: 6px;
+  }
+  .studio-settings-appearance button { padding-inline: 8px; }
+}
+@media (max-width: 640px) {
+  .studio-provider-dialog {
+    width: calc(100vw - 20px);
+    height: min(560px, calc(100dvh - 26px));
+    max-height: calc(100dvh - 26px);
+    border-radius: 12px;
+  }
+  .studio-provider-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 82px minmax(0, 1fr);
+  }
+  .studio-provider-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 11px 17px 9px;
+    border-right: 0;
+    border-bottom: 1px solid var(--ro-outline);
+  }
+  .studio-settings-brand { padding: 0 0 5px; }
+  .studio-settings-brand-symbol {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+  }
+  .studio-settings-brand strong { font-size: 12px; }
+  .studio-provider-nav {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .studio-provider-nav button {
+    width: auto;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 11px;
+  }
+  .studio-provider-main { grid-template-rows: 65px minmax(0,1fr) auto; }
+  .studio-provider-page-header { padding: 10px 14px 10px 18px; }
+  .studio-provider-page-header h2 { font-size: 18px; }
+  .studio-provider-scroll-inner { padding: 19px 16px 30px 19px; }
+  .studio-provider-footer {
+    min-height: 62px;
+    padding: 10px 15px 10px 18px;
+  }
+}
+@media (max-height: 480px) {
+  .studio-provider-dialog {
+    height: calc(100dvh - 12px);
+    max-height: calc(100dvh - 12px);
+  }
+  .studio-provider-main { grid-template-rows: 59px minmax(0, 1fr) auto; }
+  .studio-provider-footer { min-height: 51px; padding-block: 7px; }
+  .studio-provider-scroll-inner { padding-top: 15px; padding-bottom: 21px; }
+}
+@media (forced-colors: active) {
+  .studio-provider-scroll-viewport { scrollbar-color: auto; }
+  .studio-provider-scroll-viewport::-webkit-scrollbar-thumb { border-color: Canvas; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-settings-modal *, .studio-provider-dialog * { transition: none !important; }
+  .studio-settings-modal::backdrop, .studio-provider-dialog::backdrop {
+    backdrop-filter: none;
+  }
+}

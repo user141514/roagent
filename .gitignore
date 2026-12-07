@@ -14,9 +14,13 @@ node_modules/
 .env
 .env.*
 !.env.example
+*.dpapi
+**/auth.json
+**/chat-settings.json
 
 # Local RoAgent Runtime state is durable product data, not repository source.
 /.roagent/
+/.vite/
 
 # Large upstream study repositories are local references, not product source.
 references/frontend/*/
